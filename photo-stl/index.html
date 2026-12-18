@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Photo vers STL</title>
-<meta name="claude:search" content="Application qui transforme une ou plusieurs photos en fichier STL pour imprimante 3D. On importe des photos, on choisit un mode (relief ou lithophanie, silhouette extrudée, ou volume reconstruit à partir des vues de face, de profil et de dessus), on règle les dimensions en millimètres, on fait tourner le modèle en 3D puis on télécharge le STL. Interface blanche avec un grand aperçu 3D sur fond bleu cobalt, comme un trancheur d'impression 3D simplifié.">
+<meta name="claude:search" content="Application qui transforme une ou plusieurs photos en fichier STL pour imprimante 3D. On importe des photos, on choisit un mode (relief ou lithophanie, silhouette extrudée, ou volume reconstruit à partir des vues de face, de profil et de dessus), on règle les dimensions en millimètres, on fait tourner le modèle en 3D sur le plateau de l'imprimante puis on télécharge le STL ou un 3MF prêt pour Bambu Studio, avec les réglages conseillés pour une Bambu Lab A1 ou A1 mini. Interface blanche avec un grand aperçu 3D sur fond bleu cobalt, comme un trancheur d'impression 3D simplifié.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1022);--ink:light-dark(#12141c,#eef0f8);--mut:light-dark(#596075,#a6acc4);--line:light-dark(#e2e4ec,#262c4a);--panel:light-dark(#f3f4f9,#141936);--view:light-dark(#2346ff,#142090);--acc:#ffd23f;--accink:#1a1600}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.05;margin:0}
@@ -58,8 +59,16 @@ body[data-mode=relief] [data-for~=relief],body[data-mode=silhouette] [data-for~=
 .stats{display:flex;flex-wrap:wrap;gap:4px 22px}
 .stats b{display:block;font:700 clamp(20px,2.4vw,28px)/1.1 Archivo,sans-serif}
 .stats span{font-size:13px;opacity:.85}
-#dl{pointer-events:auto;background:var(--acc);color:var(--accink);min-height:52px;padding:0 24px;font-size:16px;border-radius:12px}
-#dl:disabled{opacity:.5;cursor:default}
+.acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#dl3,#dl{pointer-events:auto;background:var(--acc);color:var(--accink);min-height:52px;padding:0 22px;font-size:16px;border-radius:12px}
+#dl{background:#ffffff22;color:#fff;box-shadow:inset 0 0 0 1px #ffffff66}
+#dl3:disabled,#dl:disabled{opacity:.5;cursor:default}
+select.big{width:100%;min-height:46px;font:16px Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.card{background:var(--panel);border-radius:12px;padding:14px 16px;margin:12px 0}
+.card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:15px}
+.card dt{color:var(--mut)}.card dd{margin:0;font-weight:500}
+.warn{color:light-dark(#b42318,#ff9b8f);font-weight:600}.ok{color:light-dark(#11703a,#7ee0a5);font-weight:600}
+.pr{display:flex;flex-wrap:wrap;gap:8px}
 #note{font-size:14px;min-height:1.4em;margin-top:6px;text-align:right}
 .band{padding:clamp(28px,4vw,56px) max(4vw,16px);border-top:1px solid var(--line)}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px 40px;max-width:1240px;margin-top:20px}
@@ -67,7 +76,7 @@ body[data-mode=relief] [data-for~=relief],body[data-mode=silhouette] [data-for~=
 .cols ol{padding-left:20px;margin:6px 0}
 .samp{font-size:13px;color:var(--mut);margin:6px 0 0}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}aside{border-right:0;order:2}.stage{order:1;position:relative;height:62vh;min-height:380px}}
-@media(max-width:600px){.stats b{font-size:18px}.stats>div:nth-child(3){display:none}#dl{min-height:46px;padding:0 16px}.top span:last-child{display:none}}
+@media(max-width:600px){.stats b{font-size:18px}.stats>div:nth-child(3){display:none}#dl,#dl3{min-height:46px;padding:0 14px;font-size:15px}.top span:last-child{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -114,6 +123,7 @@ body[data-mode=relief] [data-for~=relief],body[data-mode=silhouette] [data-for~=
     <div class="row" data-for="relief"><div><label for="rBlur">Adoucissement</label><output id="rBlur-o"></output></div><input type="range" id="rBlur" min="0" max="5" value="1"></div>
     <div class="row" data-for="relief"><div><label for="rBorder">Cadre</label><output id="rBorder-o"></output></div><input type="range" id="rBorder" min="0" max="10" step="0.5" value="2"></div>
     <label class="chk" data-for="relief"><input type="checkbox" id="rInv" checked> Lithophanie : zones sombres plus épaisses</label>
+    <label class="chk" data-for="relief"><input type="checkbox" id="rStand"> Imprimer debout (dégradé plus fin, bordure conseillée)</label>
 
     <div class="row" data-for="silhouette"><div><label for="sW">Taille (plus grand côté)</label><output id="sW-o"></output></div><input type="range" id="sW" min="20" max="250" value="80"></div>
     <div class="row" data-for="silhouette"><div><label for="sT">Épaisseur</label><output id="sT-o"></output></div><input type="range" id="sT" min="0.6" max="30" step="0.2" value="4"></div>
@@ -125,6 +135,18 @@ body[data-mode=relief] [data-for~=relief],body[data-mode=silhouette] [data-for~=
 
     <div class="row" data-for="silhouette volume"><div><label for="smooth">Lissage des arêtes</label><output id="smooth-o"></output></div><input type="range" id="smooth" min="0" max="12" value="4"></div>
   </section>
+
+  <section>
+    <h3>4. Imprimante</h3>
+    <select id="printer" class="big" aria-label="Imprimante">
+      <option value="a1">Bambu Lab A1 · plateau 256 × 256 mm</option>
+      <option value="a1m">Bambu Lab A1 mini · plateau 180 × 180 mm</option>
+      <option value="none">Autre imprimante</option>
+    </select>
+    <p class="hint" id="fitMsg"></p>
+    <div class="card" id="tips"></div>
+    <div class="pr"><button class="btn ghost" id="fit" hidden>Ajuster au plateau</button><button class="btn ghost" id="copy">Copier les réglages</button></div>
+  </section>
 </aside>
 
 <section class="stage" aria-label="Aperçu 3D">
@@ -132,7 +154,7 @@ body[data-mode=relief] [data-for~=relief],body[data-mode=silhouette] [data-for~=
   <div class="top"><span id="status">Calcul…</span><span>Glisser pour tourner · molette ou pincer pour zoomer</span></div>
   <div class="bar">
     <div class="stats" id="stats"></div>
-    <div><button class="btn" id="dl" disabled>Télécharger le STL</button><div id="note"></div></div>
+    <div><div class="acts"><button class="btn" id="dl" disabled>STL</button><button class="btn" id="dl3" disabled>Télécharger le 3MF pour Bambu Studio</button></div><div id="note"></div></div>
   </div>
 </section>
 </main>
@@ -150,6 +172,11 @@ body[data-mode=relief] [data-for~=relief],body[data-mode=silhouette] [data-for~=
       <p><b>Relief / lithophanie</b> : la luminosité de la photo devient l'épaisseur. Imprimée en blanc et placée devant une lumière, une lithophanie révèle la photo.</p>
       <p><b>Silhouette</b> : le contour de l'objet est découpé et extrudé (porte-clés, logo, emporte-pièce).</p>
       <p><b>Volume multi-photos</b> : les contours de face, de profil et éventuellement de dessus sont croisés pour sculpter un volume.</p></div>
+    <div><h3>Imprimer sur la Bambu Lab A1</h3><ol>
+      <li>Téléchargez le <b>3MF</b> : il s'ouvre directement dans Bambu Studio, en millimètres, centré sur le plateau.</li>
+      <li>Dans Bambu Studio, choisissez l'imprimante A1, le plateau Textured PEI et le profil indiqué dans « 4. Imprimante ».</li>
+      <li>Cliquez sur « Découper la plaque », puis « Imprimer » : envoi en Wi-Fi, ou export sur carte microSD.</li>
+    </ol><p>Cette page ne peut pas envoyer la pièce directement à l'imprimante : l'A1 ne reçoit ses tâches que de Bambu Studio, de l'appli Bambu Handy ou du cloud Bambu.</p></div>
     <div><h3>Limites à connaître</h3>
       <p>Le mode volume ne voit que les contours : les creux (intérieur d'une tasse, entre les doigts) ne sont pas reconstruits. Pour une copie fidèle d'un objet complexe, il faut une photogrammétrie avec 30 à 100 photos (Meshroom, RealityScan…).</p>
       <p>Ouvrez ensuite le STL dans votre trancheur (Cura, PrusaSlicer, Bambu Studio) pour l'échelle finale et les supports.</p></div>
@@ -384,14 +411,20 @@ function buildVolume(){
 }
 
 function finish(M){
-  const P=M.pos;let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+  const P=M.pos;
+  if(mode()==='relief'&&$('rStand').checked)for(let i=0;i<P.length;i+=3){const y=P[i+1];P[i+1]=-P[i+2];P[i+2]=y}let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
   for(let i=0;i<P.length;i+=3)for(let a=0;a<3;a++){const v=P[i+a];if(v<mn[a])mn[a]=v;if(v>mx[a])mx[a]=v}
   const cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2;
   for(let i=0;i<P.length;i+=3){P[i]-=cx;P[i+1]-=cy;P[i+2]-=mn[2]}
   let vol=0;const I=M.idx;
   for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
     vol+=(P[a]*(P[b+1]*P[c+2]-P[b+2]*P[c+1])-P[a+1]*(P[b]*P[c+2]-P[b+2]*P[c])+P[a+2]*(P[b]*P[c+1]-P[b+1]*P[c]))/6}
-  M.size=[mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]];M.vol=vol;return M;
+  let oh=0;
+  for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
+    const ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2];
+    const nz=ux*vy-uy*vx,l=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,nz);
+    if(l&&nz/l<-0.71&&Math.min(P[a+2],P[b+2],P[c+2])>0.4)oh+=l/2}
+  M.size=[mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]];M.vol=vol;M.oh=oh;return M;
 }
 
 /* ---------- export STL binaire ---------- */
@@ -407,20 +440,99 @@ function toSTL(M){
     o+=2}
   return buf;
 }
+/* ---------- export 3MF (ouvert directement par Bambu Studio) ---------- */
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+async function zip(files){
+  const parts=[],cen=[];let off=0;
+  for(const [name,text] of files){
+    const raw=new TextEncoder().encode(text),nm=new TextEncoder().encode(name),crc=crc32(raw);
+    let data=raw,meth=0;
+    if(window.CompressionStream){try{data=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());meth=8}catch(e){data=raw;meth=0}}
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(8,meth,true);h.setUint16(12,0x21,true);
+    h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,raw.length,true);h.setUint16(26,nm.length,true);
+    parts.push(h.buffer,nm,data);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(10,meth,true);c.setUint16(14,0x21,true);
+    c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,raw.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    cen.push(c.buffer,nm);off+=30+nm.length+data.length;
+  }
+  const cs=cen.reduce((a,b)=>a+(b.byteLength),0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,e.buffer]);
+}
+function to3MF(M,title,bed){
+  const P=M.pos,I=M.idx,r=v=>Math.round(v*1e4)/1e4,out=[];
+  out.push(`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="fr-FR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n<metadata name="Title">${esc(title)}</metadata>\n<metadata name="Application">Photo vers STL</metadata>\n<resources><object id="1" type="model" name="${esc(title)}"><mesh><vertices>\n`);
+  for(let i=0;i<P.length;i+=3)out.push(`<vertex x="${r(P[i])}" y="${r(P[i+1])}" z="${r(P[i+2])}"/>\n`);
+  out.push('</vertices><triangles>\n');
+  for(let t=0;t<I.length;t+=3)out.push(`<triangle v1="${I[t]}" v2="${I[t+1]}" v3="${I[t+2]}"/>\n`);
+  const c=bed?bed/2:0;
+  out.push(`</triangles></mesh></object></resources>\n<build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 ${c} ${c} 0"/></build>\n</model>\n`);
+  return zip([
+    ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>'],
+    ['_rels/.rels','<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'],
+    ['3D/3dmodel.model',out.join('')]
+  ]);
+}
 let dl=null;
 try{window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{})}catch(e){}
 function note(t){$('note').textContent=t}
-$('dl').addEventListener('click',async()=>{
-  if(!mesh)return;
+function baseName(){
   const m=mode(),src=m==='volume'?byId(roles.front):byId(sel);
-  const base=(src?src.name.replace(/\.[^.]+$/,''):'modele').replace(/[^\w\-]+/g,'_').slice(0,40)||'modele';
-  const name=`${base}-${m}.stl`,data=toSTL(mesh);
+  return ((src?src.name.replace(/\.[^.]+$/,''):'modele').replace(/[^\w\-]+/g,'_').slice(0,40)||'modele')+'-'+m;
+}
+async function offer(name,blob){
   if(dl){
-    try{await dl.save({filename:name,data:new Blob([data])});note('Enregistré : '+name)}
+    try{await dl.save({filename:name,data:blob});note('Enregistré : '+name)}
     catch(e){note(e?.code==='declined'?'Téléchargement annulé.':'Téléchargement impossible ici : '+(e?.message||e))}
     return}
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'model/stl'}));a.download=name;
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
   document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);note('Téléchargé : '+name);
+}
+$('dl').addEventListener('click',()=>{if(mesh)offer(baseName()+'.stl',new Blob([toSTL(mesh)]))});
+$('dl3').addEventListener('click',async()=>{
+  if(!mesh)return;note('Préparation du 3MF…');
+  const n=baseName();offer(n+'.3mf',await to3MF(mesh,n,printer().bed));
+});
+
+/* ---------- imprimante ---------- */
+const PR={a1:{name:'Bambu Lab A1',bed:256,tag:' @BBL A1'},a1m:{name:'Bambu Lab A1 mini',bed:180,tag:' @BBL A1M'},none:{name:'votre imprimante',bed:0,tag:''}};
+const printer=()=>PR[$('printer').value]||PR.a1;
+const fits=M=>{const b=printer().bed;return !b||M.size.every(v=>v<=b)};
+function advice(M){
+  const m=mode(),pr=printer(),[w,d,h]=M.size,sup=M.oh>30,rows=[];
+  if(m==='relief'){const lith=$('rInv').checked,st=$('rStand').checked;
+    rows.push(['Filament',lith?'PLA blanc (laisse mieux passer la lumière)':'PLA, couleur au choix'],
+      ['Profil',`0.12mm Fine${pr.tag}`],['Remplissage',lith?'100 % (indispensable en lithophanie)':'15 %'],
+      ['Supports','Non'],['Bordure (brim)',st?'Oui, 5 mm':'Automatique']);
+  }else{
+    rows.push(['Filament','PLA'],['Profil',`0.20mm Standard${pr.tag}`],['Remplissage','15 %'],
+      ['Supports',sup?'Oui, en arbre (auto) : '+fmt(M.oh/100)+' cm² en surplomb':'Non nécessaires'],
+      ['Bordure (brim)',h>3*Math.min(w,d)?'Oui (pièce haute et fine)':'Automatique']);
+  }
+  if(pr.bed)rows.push(['Plateau','Textured PEI Plate']);
+  return rows;
+}
+function showPrinter(M){
+  const pr=printer(),ok=fits(M),msg=$('fitMsg');
+  $('dl3').textContent=pr.bed?'Télécharger le 3MF pour Bambu Studio':'Télécharger le 3MF';
+  msg.className='hint '+(pr.bed?(ok?'ok':'warn'):'');
+  msg.textContent=!pr.bed?'Dimensions non vérifiées : contrôlez-les dans votre trancheur.':ok?`Tient sur le plateau de la ${pr.name}.`:`Trop grand pour la ${pr.name} (${pr.bed} mm maximum par côté).`;
+  $('fit').hidden=ok;
+  $('tips').innerHTML='<h3 style="margin-bottom:10px">Réglages conseillés'+(pr.bed?' dans Bambu Studio':'')+'</h3><dl>'+advice(M).map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')+'</dl>';
+}
+$('fit').addEventListener('click',()=>{
+  if(!mesh||!printer().bed)return;
+  const el=$({relief:'rW',silhouette:'sW',volume:'vH'}[mode()]),f=(printer().bed-6)/Math.max(...mesh.size);
+  el.value=Math.max(+el.min,Math.floor(+el.value*f));el.dispatchEvent(new Event('input',{bubbles:true}));
+});
+$('copy').addEventListener('click',async()=>{
+  if(!mesh)return;
+  const t=[`Imprimante : ${printer().name}`,`Dimensions : ${mesh.size.map(v=>fmt(v)).join(' × ')} mm`,...advice(mesh).map(([a,b])=>`${a} : ${b}`)].join('\n');
+  try{await navigator.clipboard.writeText(t);note('Réglages copiés.')}catch(e){note('Copie refusée par le navigateur.')}
 });
 
 /* ---------- aperçu 3D ---------- */
@@ -445,13 +557,21 @@ if(window.THREE){
     else if(pts.size===2){const [a,b]=[...pts.values()],dd=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)dist*=pinch/dd;pinch=dd;place()}
   });
   cv.addEventListener('wheel',e=>{e.preventDefault();dist*=Math.exp(e.deltaY*0.0012);place()},{passive:false});
-  view={show(M,flat){
+  view={show(M,flat,bed,over){
     if(obj){grp.remove(obj);obj.geometry.dispose()}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(M.pos,3));g.setIndex(new THREE.BufferAttribute(M.idx,1));g.computeVertexNormals();
     mat.flatShading=flat;mat.needsUpdate=true;obj=new THREE.Mesh(g,mat);grp.add(obj);
     const [w,d,h]=M.size,span=Math.max(w,d,h),gs=Math.ceil((Math.max(w,d)*1.6+20)/10)*10;
-    if(grid){scene.remove(grid);grid.geometry.dispose()}
-    grid=new THREE.GridHelper(gs,gs/10,0xffffff,0xffffff);grid.material.transparent=true;grid.material.opacity=0.22;scene.add(grid);
+    if(grid){scene.remove(grid);grid.traverse(o=>o.geometry&&o.geometry.dispose())}
+    grid=new THREE.Group();
+    const gh=new THREE.GridHelper(bed||gs,bed?16:gs/10,0xffffff,0xffffff);gh.material.transparent=true;gh.material.opacity=0.2;grid.add(gh);
+    if(bed){
+      const pl=new THREE.Mesh(new THREE.PlaneGeometry(bed,bed),new THREE.MeshBasicMaterial({color:0x0a1238,transparent:true,opacity:0.35}));
+      pl.rotation.x=-Math.PI/2;pl.position.y=-0.1;grid.add(pl);
+      const hb=bed/2,ln=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-hb,-hb],[hb,-hb],[hb,hb],[-hb,hb]].map(([x,z])=>new THREE.Vector3(x,0.05,z))),
+        new THREE.LineBasicMaterial({color:over?0xff8f80:0xffd23f}));grid.add(ln);
+    }
+    scene.add(grid);
     tgt.set(0,h/2,0);const want=span*2.6+10;if(!view.fitted||Math.abs(view.span-span)/span>0.25){dist=want;view.fitted=true}view.span=span;place();
   }};
 }else{$('status').textContent='Aperçu 3D indisponible (bibliothèque non chargée) : le STL peut quand même être généré.'}
@@ -467,12 +587,13 @@ function run(){
     else if(m==='silhouette'){const p=byId(sel);if(!p)throw new Error('Ajoutez une photo.');M=buildSilhouette(p)}
     else M=buildVolume();
     mesh=finish(M);
-    if(view)view.show(mesh,m!=='relief'&&+$('smooth').value===0);
+    if(view)view.show(mesh,m!=='relief'&&+$('smooth').value===0,printer().bed,!fits(mesh));
+    showPrinter(mesh);
     const [w,d,h]=mesh.size;
     $('stats').innerHTML=[[`${fmt(w)} × ${fmt(d)} × ${fmt(h)} mm`,'largeur × profondeur × hauteur'],[`${fmt(mesh.vol/1000)} cm³`,`≈ ${fmt(mesh.vol/1000*1.24,0)} g de PLA si plein`],[fmt(mesh.idx.length/3,0),'triangles']]
       .map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
-    $('dl').disabled=false;$('status').textContent=m==='volume'?'Volume : '+Object.keys(roles).filter(r=>roles[r]).map(r=>roleNames[r]).join(' + '):(byId(sel)?.name||'');
-  }catch(e){mesh=null;$('dl').disabled=true;$('stats').innerHTML='';$('status').textContent=e.message}
+    $('dl').disabled=$('dl3').disabled=false;$('status').textContent=(fits(mesh)?'':'Trop grand pour le plateau · ')+(m==='volume'?'Volume : '+Object.keys(roles).filter(r=>roles[r]).map(r=>roleNames[r]).join(' + '):(byId(sel)?.name||''));
+  }catch(e){mesh=null;$('dl').disabled=$('dl3').disabled=true;$('stats').innerHTML='';$('tips').innerHTML='';$('fit').hidden=true;$('fitMsg').textContent='';$('status').textContent=e.message}
 }
 
 /* ---------- réglages ---------- */
