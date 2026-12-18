@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Photo vers STL</title>
-<meta name="claude:search" content="Application qui transforme une ou plusieurs photos en fichier STL pour imprimante 3D. On importe des photos, on choisit un mode (relief ou lithophanie, silhouette extrudée, ou volume reconstruit à partir des vues de face, de profil et de dessus), on règle les dimensions en millimètres, on fait tourner le modèle en 3D sur le plateau de l'imprimante puis on télécharge le STL ou un 3MF prêt pour Bambu Studio, avec les réglages conseillés pour une Bambu Lab A1 ou A1 mini. Interface blanche avec un grand aperçu 3D sur fond bleu cobalt, comme un trancheur d'impression 3D simplifié.">
+<meta name="claude:search" content="Application qui transforme une ou plusieurs photos en fichier STL pour imprimante 3D. On importe des photos, on choisit un mode (relief ou lithophanie, silhouette extrudée, ou volume reconstruit à partir des vues de face, de profil et de dessus), on règle les dimensions en millimètres, on fait tourner le modèle en 3D sur le plateau de l'imprimante puis on télécharge le STL ou un 3MF prêt pour Bambu Studio, avec les réglages conseillés pour une Bambu Lab A1 ou A1 mini. Pour une pièce multicolore, les couleurs de la photo sont séparées en pièces : base avec logements et incrustations à emboîter, avec jeu d'assemblage, vue éclatée et plan de montage, ou un 3MF multicolore pour l'AMS lite. Interface blanche avec un grand aperçu 3D sur fond bleu cobalt, comme un trancheur d'impression 3D simplifié.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -69,6 +69,13 @@ select.big{width:100%;min-height:46px;font:16px Inter,sans-serif;border-radius:1
 .card dt{color:var(--mut)}.card dd{margin:0;font-weight:500}
 .warn{color:light-dark(#b42318,#ff9b8f);font-weight:600}.ok{color:light-dark(#11703a,#7ee0a5);font-weight:600}
 .pr{display:flex;flex-wrap:wrap;gap:8px}
+body:not([data-mc="1"]) .mcon{display:none}body:not([data-way=sep]) .wsep{display:none!important}
+.seg.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sw{display:grid;gap:6px}
+.swb{display:flex;gap:12px;align-items:center;text-align:left;min-height:52px;padding:6px 10px;border-radius:10px;border:2px solid transparent;background:var(--panel);color:var(--ink);font:15px Inter,sans-serif;cursor:pointer}
+.swb.base{border-color:var(--view)}.swb i{flex:none;width:32px;height:32px;border-radius:8px;box-shadow:inset 0 0 0 1px #0003}
+.swb b{display:block;font-weight:600}.swb small{color:var(--mut);font-size:13px}
+.plan{margin:0}.plan canvas{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
 #note{font-size:14px;min-height:1.4em;margin-top:6px;text-align:right}
 .band{padding:clamp(28px,4vw,56px) max(4vw,16px);border-top:1px solid var(--line)}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px 40px;max-width:1240px;margin-top:20px}
@@ -80,7 +87,7 @@ select.big{width:100%;min-height:46px;font:16px Inter,sans-serif;border-radius:1
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
-<body data-mode="volume">
+<body data-mode="silhouette" data-mc="1" data-way="sep">
 <header>
   <h1>Photo vers STL</h1>
   <p>Transformez une ou plusieurs photos en modèle 3D imprimable. Tout est calculé dans votre navigateur : vos photos ne quittent pas l'appareil.</p>
@@ -91,8 +98,8 @@ select.big{width:100%;min-height:46px;font:16px Inter,sans-serif;border-radius:1
     <h3>1. Mode</h3>
     <div class="seg" role="radiogroup" aria-label="Mode de création">
       <input type="radio" name="mode" id="m-relief" value="relief"><label for="m-relief">Relief / lithophanie</label>
-      <input type="radio" name="mode" id="m-silhouette" value="silhouette"><label for="m-silhouette">Silhouette</label>
-      <input type="radio" name="mode" id="m-volume" value="volume" checked><label for="m-volume">Volume multi-photos</label>
+      <input type="radio" name="mode" id="m-silhouette" value="silhouette" checked><label for="m-silhouette">Silhouette</label>
+      <input type="radio" name="mode" id="m-volume" value="volume"><label for="m-volume">Volume multi-photos</label>
     </div>
     <p class="hint" id="modeHint"></p>
   </section>
@@ -105,7 +112,7 @@ select.big{width:100%;min-height:46px;font:16px Inter,sans-serif;border-radius:1
       <p style="margin:8px 0 0">ou glissez-les ici</p>
     </div>
     <div id="list"></div>
-    <p class="samp" id="sampNote">Photos d'exemple (un pion vu de face, de profil et de dessus, et un paysage) : ajoutez les vôtres pour les remplacer.</p>
+    <p class="samp" id="sampNote">Photos d'exemple (un badge en trois couleurs, un pion vu de face, de profil et de dessus, et un paysage) : ajoutez les vôtres pour les remplacer.</p>
   </section>
 
   <section class="set">
@@ -136,8 +143,29 @@ select.big{width:100%;min-height:46px;font:16px Inter,sans-serif;border-radius:1
     <div class="row" data-for="silhouette volume"><div><label for="smooth">Lissage des arêtes</label><output id="smooth-o"></output></div><input type="range" id="smooth" min="0" max="12" value="4"></div>
   </section>
 
+  <section class="set" data-for="silhouette volume">
+    <h3>4. Couleurs</h3>
+    <label class="chk"><input type="checkbox" id="mc" checked> Pièce multicolore : découper par couleur</label>
+    <div class="mcon set">
+      <div class="row"><div><label for="mcN">Nombre de couleurs</label><output id="mcN-o"></output></div><input type="range" id="mcN" min="2" max="8" value="3"></div>
+      <div id="sw" class="sw"></div>
+      <p class="hint" style="margin:0">Touchez une couleur pour en faire la base : la pièce qui reçoit toutes les autres.</p>
+      <div class="seg two" role="radiogroup" aria-label="Façon d'imprimer">
+        <input type="radio" name="mcWay" id="w-ams" value="ams"><label for="w-ams">AMS lite : une seule impression</label>
+        <input type="radio" name="mcWay" id="w-sep" value="sep" checked><label for="w-sep">Pièces séparées à assembler</label>
+      </div>
+      <div class="row"><div><label for="mcD">Épaisseur des couleurs</label><output id="mcD-o"></output></div><input type="range" id="mcD" min="0.4" max="10" step="0.2" value="1.6"></div>
+      <div class="row wsep"><div><label for="mcGap">Jeu d'assemblage (par côté)</label><output id="mcGap-o"></output></div><input type="range" id="mcGap" min="0" max="0.5" step="0.05" value="0.15"></div>
+      <div class="row" data-for="silhouette"><div><label for="mcRaise">Les couleurs dépassent de</label><output id="mcRaise-o"></output></div><input type="range" id="mcRaise" min="0" max="3" step="0.2" value="0"></div>
+      <div class="row"><div><label for="mcMin">Ignorer les zones de moins de</label><output id="mcMin-o"></output></div><input type="range" id="mcMin" min="0" max="40" value="4"></div>
+      <div class="row"><div><label for="explode">Vue éclatée</label><output id="explode-o"></output></div><input type="range" id="explode" min="0" max="100" value="60"></div>
+      <input type="hidden" id="mcBase" value="0">
+      <figure class="plan wsep"><canvas id="plan" width="1" height="1"></canvas><figcaption class="hint">Plan de montage : chaque zone porte le numéro de sa pièce. Il est inclus dans le ZIP avec la notice LISEZMOI.</figcaption></figure>
+    </div>
+  </section>
+
   <section>
-    <h3>4. Imprimante</h3>
+    <h3>5. Imprimante</h3>
     <select id="printer" class="big" aria-label="Imprimante">
       <option value="a1">Bambu Lab A1 · plateau 256 × 256 mm</option>
       <option value="a1m">Bambu Lab A1 mini · plateau 180 × 180 mm</option>
@@ -172,6 +200,10 @@ select.big{width:100%;min-height:46px;font:16px Inter,sans-serif;border-radius:1
       <p><b>Relief / lithophanie</b> : la luminosité de la photo devient l'épaisseur. Imprimée en blanc et placée devant une lumière, une lithophanie révèle la photo.</p>
       <p><b>Silhouette</b> : le contour de l'objet est découpé et extrudé (porte-clés, logo, emporte-pièce).</p>
       <p><b>Volume multi-photos</b> : les contours de face, de profil et éventuellement de dessus sont croisés pour sculpter un volume.</p></div>
+    <div><h3>Pièce multicolore</h3>
+      <p>Les couleurs de la photo sont regroupées. La couleur principale forme la <b>base</b>, creusée de logements ; chaque autre couleur devient une <b>incrustation</b> qui s'y emboîte (sur le dessus en mode silhouette, sur l'avant en mode volume).</p>
+      <p><b>AMS lite</b> : un seul 3MF, une pièce par couleur, imprimé en une fois. <b>Pièces séparées</b> : un ZIP avec un STL par couleur, réduit du jeu d'assemblage, le plan de montage numéroté et la notice.</p>
+      <p>Imprimez d'abord une petite incrustation pour vérifier le jeu : 0,1 mm serre, 0,2 mm glisse.</p></div>
     <div><h3>Imprimer sur la Bambu Lab A1</h3><ol>
       <li>Téléchargez le <b>3MF</b> : il s'ouvre directement dans Bambu Studio, en millimètres, centré sur le plateau.</li>
       <li>Dans Bambu Studio, choisissez l'imprimante A1, le plateau Textured PEI et le profil indiqué dans « 4. Imprimante ».</li>
@@ -188,6 +220,7 @@ select.big{width:100%;min-height:46px;font:16px Inter,sans-serif;border-radius:1
 {
 const $=id=>document.getElementById(id);
 const fmt=(n,d=1)=>n.toLocaleString('fr-FR',{maximumFractionDigits:d});
+const grams=v=>{const g=v/1000*1.24;return fmt(g,g<10?1:0)+' g'};
 const photos=[];let sel=null,seq=0;const roles={front:null,side:null,top:null};
 const roleNames={front:'Face',side:'Profil',top:'Dessus'};
 const hints={
@@ -196,7 +229,9 @@ const hints={
   volume:'Deux ou trois photos : indiquez pour chacune si c\u2019est la vue de face, de profil ou de dessus.'
 };
 const mode=()=>document.querySelector('input[name=mode]:checked').value;
-let mesh=null;
+const way=()=>document.querySelector('input[name=mcWay]:checked').value;
+const multi=()=>mode()!=='relief'&&$('mc').checked;
+let mesh=null,seg=null;
 
 /* ---------- photos ---------- */
 function addPhoto(name,src,sample){
@@ -261,7 +296,7 @@ function drawThumb(cv,p,overlay){
   const x=cv.getContext('2d');x.clearRect(0,0,120,120);
   const s=Math.min(120/p.c.width,120/p.c.height),w=p.c.width*s,h=p.c.height*s,ox=(120-w)/2,oy=(120-h)/2;
   x.drawImage(p.c,ox,oy,w,h);
-  if(!overlay)return;
+  if(!overlay||multi())return;
   const M=getMask(p,140);if(!M)return;
   const o=document.createElement('canvas');o.width=M.fw;o.height=M.fh;const ox2=o.getContext('2d');
   const id=ox2.createImageData(M.fw,M.fh);
@@ -307,11 +342,65 @@ function getMask(p,N){
   let x0=w,y0=h,x1=-1,y1=-1;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(m[y*w+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
   if(x1<0)return null;
-  const bw=x1-x0+1,bh=y1-y0+1,cm=new Uint8Array(bw*bh);
-  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)cm[y*bw+x]=m[(y+y0)*w+x+x0];
-  return {w:bw,h:bh,m:cm,full:m,fw:w,fh:h};
+  const bw=x1-x0+1,bh=y1-y0+1,cm=new Uint8Array(bw*bh),rgb=new Uint8ClampedArray(bw*bh*4);
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){const k=(y+y0)*w+x+x0,q=y*bw+x;cm[q]=m[k];rgb.set(d.subarray(k*4,k*4+4),q*4)}
+  return {w:bw,h:bh,m:cm,rgb,full:m,fw:w,fh:h};
 }
 const sampler=M=>(u,v)=>M.m[Math.min(M.h-1,Math.floor(v*M.h))*M.w+Math.min(M.w-1,Math.floor(u*M.w))];
+
+/* ---------- découpe par couleur ---------- */
+function cname([r,g,b]){
+  const R=r/255,G=g/255,B=b/255,mx=Math.max(R,G,B),mn=Math.min(R,G,B),l=(mx+mn)/2,dd=mx-mn;
+  const s=dd===0?0:dd/(1-Math.abs(2*l-1));
+  if(l<0.15)return 'noir';if(l>0.86&&s<0.5)return 'blanc';if(s<0.2)return l<0.45?'gris foncé':'gris';
+  let h=mx===R?((G-B)/dd)%6:mx===G?(B-R)/dd+2:(R-G)/dd+4;h=(h*60+360)%360;
+  if(h<15||h>=345)return l<0.3?'bordeaux':'rouge';if(h<40)return l<0.35?'marron':'orange';if(h<68)return l<0.35?'kaki':'jaune';
+  if(h<165)return 'vert';if(h<195)return 'turquoise';if(h<255)return 'bleu';if(h<290)return 'violet';return 'rose';
+}
+const hex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+function segment(p,N,pxmmOf){
+  const M=getMask(p,N);if(!M)return null;
+  const {w,h,m,rgb}=M,n=w*h,K=+$('mcN').value;
+  const W=[2,4,3],dist=(a,o,c)=>{const x=a[o]-c[0],y=a[o+1]-c[1],z=a[o+2]-c[2];return W[0]*x*x+W[1]*y*y+W[2]*z*z};
+  const ids=[];for(let k=0;k<n;k++)if(m[k])ids.push(k);
+  const step=Math.max(1,Math.floor(ids.length/20000)),S=[];
+  for(let i=0;i<ids.length;i+=step){const o=ids[i]*4;S.push(rgb[o],rgb[o+1],rgb[o+2])}
+  const ns=S.length/3;let seed=987654;const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
+  const C=[];let f=Math.floor(rnd()*ns)*3;C.push([S[f],S[f+1],S[f+2]]);
+  const D=new Float64Array(ns).fill(Infinity);
+  while(C.length<K){let sum=0;const c=C[C.length-1];
+    for(let i=0;i<ns;i++){const d=dist(S,i*3,c);if(d<D[i])D[i]=d;sum+=D[i]}
+    if(!sum)break;let t=rnd()*sum,i=0;for(;i<ns-1;i++){t-=D[i];if(t<=0)break}
+    C.push([S[i*3],S[i*3+1],S[i*3+2]])}
+  const near=(a,o)=>{let b=0,bd=Infinity;for(let c=0;c<C.length;c++){const d=dist(a,o,C[c]);if(d<bd){bd=d;b=c}}return b};
+  for(let it=0;it<15;it++){const acc=C.map(()=>[0,0,0,0]);
+    for(let i=0;i<ns;i++){const a=acc[near(S,i*3)];a[0]+=S[i*3];a[1]+=S[i*3+1];a[2]+=S[i*3+2];a[3]++}
+    acc.forEach((a,c)=>{if(a[3])C[c]=[a[0]/a[3],a[1]/a[3],a[2]/a[3]]})}
+  let lab=new Int8Array(n).fill(-1);
+  for(const k of ids)lab[k]=near(rgb,k*4);
+  // filtre majoritaire : enlève les liserés d'anticrénelage
+  for(let pass=0;pass<2;pass++){const L2=lab.slice(),cnt=new Int32Array(8);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=y*w+x;if(lab[k]<0)continue;cnt.fill(0);
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<w&&yy<h){const l=lab[yy*w+xx];if(l>=0)cnt[l]++}}
+      let b=lab[k];for(let c=0;c<8;c++)if(cnt[c]>cnt[b])b=c;L2[k]=b}
+    lab=L2}
+  // petites zones : rattachées à la couleur voisine dominante
+  const pxmm=pxmmOf(M),thr=+$('mcMin').value/(pxmm*pxmm),comp=new Int32Array(n).fill(-1),st=new Int32Array(n);
+  for(let k=0;k<n;k++){if(lab[k]<0||comp[k]>=0)continue;const l=lab[k],list=[];let sp=0;st[sp++]=k;comp[k]=k;const nb=new Int32Array(8);
+    while(sp){const q=st[--sp];list.push(q);const x=q%w,y=(q/w)|0;
+      for(const [ok,r] of[[x>0,q-1],[x<w-1,q+1],[y>0,q-w],[y<h-1,q+w]]){if(!ok)continue;const lr=lab[r];if(lr===l){if(comp[r]<0){comp[r]=k;st[sp++]=r}}else if(lr>=0)nb[lr]++}}
+    if(list.length<thr){let b=-1;for(let c=0;c<8;c++)if(nb[c]&&(b<0||nb[c]>nb[b]))b=c;if(b>=0)for(const q of list)lab[q]=b}}
+  // tri par surface, choix de la base
+  const cnt=new Array(C.length).fill(0);for(let k=0;k<n;k++)if(lab[k]>=0)cnt[lab[k]]++;
+  const order=cnt.map((c,i)=>i).filter(i=>cnt[i]>0).sort((a,b)=>cnt[b]-cnt[a]);
+  const base=Math.min(+$('mcBase').value||0,order.length-1),fin=[order[base],...order.filter((o,i)=>i!==base)];
+  const remap=new Int8Array(8).fill(-1);fin.forEach((o,i)=>remap[o]=i);
+  const sum=fin.map(()=>[0,0,0,0]);
+  for(let k=0;k<n;k++)if(lab[k]>=0){const l=lab[k]=remap[lab[k]],o=k*4,s=sum[l];s[0]+=rgb[o];s[1]+=rgb[o+1];s[2]+=rgb[o+2];s[3]++}
+  const cols=sum.map(s=>[s[0]/s[3],s[1]/s[3],s[2]/s[3]]);
+  return {M,lab,cols,rank:fin.map(o=>order.indexOf(o)),share:sum.map(s=>s[3]/ids.length)};
+}
+const labSampler=S=>(u,v)=>S.lab[Math.min(S.M.h-1,Math.floor(v*S.M.h))*S.M.w+Math.min(S.M.w-1,Math.floor(u*S.M.w))];
 
 /* ---------- construction du maillage ---------- */
 function tri(P,I,a,b,c,hx,hy,hz){
@@ -322,35 +411,34 @@ function tri(P,I,a,b,c,hx,hy,hz){
 }
 function quad(P,I,a,b,c,d,hx,hy,hz){tri(P,I,a,b,c,hx,hy,hz);tri(P,I,a,c,d,hx,hy,hz)}
 
-function voxMesh(nx,ny,nz,sol,sx,sy,sz){
-  const NX=nx+1,NY=ny+1,vmap=new Int32Array(NX*NY*(nz+1)).fill(-1),P=[],I=[];
-  const V=(i,j,k)=>{const key=i+NX*(j+NY*k);let id=vmap[key];if(id<0){id=vmap[key]=P.length/3;P.push(i*sx,j*sy,k*sz)}return id};
-  const S=(i,j,k)=>i>=0&&j>=0&&k>=0&&i<nx&&j<ny&&k<nz&&sol[i+nx*(j+ny*k)]===1;
+// Grille de voxels étiquetés (-1 = vide, 0 = base, 1.. = couleurs). Les pièces partagent leurs sommets.
+function voxMulti(nx,ny,nz,G,sx,sy,zs,np){
+  const NX=nx+1,NY=ny+1,vmap=new Int32Array(NX*NY*(nz+1)).fill(-1),P=[],parts=Array.from({length:np},()=>[]),ext=[];
+  const V=(i,j,k)=>{const key=i+NX*(j+NY*k);let id=vmap[key];if(id<0){id=vmap[key]=P.length/3;P.push(i*sx,j*sy,zs[k])}return id};
+  const L=(i,j,k)=>i<0||j<0||k<0||i>=nx||j>=ny||k>=nz?-1:G[i+nx*(j+ny*k)];
+  const F=[[1,0,0,(i,j,k)=>[V(i+1,j,k),V(i+1,j+1,k),V(i+1,j+1,k+1),V(i+1,j,k+1)]],[-1,0,0,(i,j,k)=>[V(i,j,k),V(i,j+1,k),V(i,j+1,k+1),V(i,j,k+1)]],
+    [0,1,0,(i,j,k)=>[V(i,j+1,k),V(i+1,j+1,k),V(i+1,j+1,k+1),V(i,j+1,k+1)]],[0,-1,0,(i,j,k)=>[V(i,j,k),V(i+1,j,k),V(i+1,j,k+1),V(i,j,k+1)]],
+    [0,0,1,(i,j,k)=>[V(i,j,k+1),V(i+1,j,k+1),V(i+1,j+1,k+1),V(i,j+1,k+1)]],[0,0,-1,(i,j,k)=>[V(i,j,k),V(i+1,j,k),V(i+1,j+1,k),V(i,j+1,k)]]];
   for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-    if(!sol[i+nx*(j+ny*k)])continue;
-    if(!S(i+1,j,k))quad(P,I,V(i+1,j,k),V(i+1,j+1,k),V(i+1,j+1,k+1),V(i+1,j,k+1),1,0,0);
-    if(!S(i-1,j,k))quad(P,I,V(i,j,k),V(i,j+1,k),V(i,j+1,k+1),V(i,j,k+1),-1,0,0);
-    if(!S(i,j+1,k))quad(P,I,V(i,j+1,k),V(i+1,j+1,k),V(i+1,j+1,k+1),V(i,j+1,k+1),0,1,0);
-    if(!S(i,j-1,k))quad(P,I,V(i,j,k),V(i+1,j,k),V(i+1,j,k+1),V(i,j,k+1),0,-1,0);
-    if(!S(i,j,k+1))quad(P,I,V(i,j,k+1),V(i+1,j,k+1),V(i+1,j+1,k+1),V(i,j+1,k+1),0,0,1);
-    if(!S(i,j,k-1))quad(P,I,V(i,j,k),V(i+1,j,k),V(i+1,j+1,k),V(i,j+1,k),0,0,-1);
-  }
-  return {pos:new Float32Array(P),idx:new Uint32Array(I)};
+    const l=G[i+nx*(j+ny*k)];if(l<0)continue;
+    for(const [a,b,c,q] of F){const o=L(i+a,j+b,k+c);if(o===l)continue;const v=q(i,j,k);
+      quad(P,parts[l],v[0],v[1],v[2],v[3],a,b,c);if(o<0)quad(P,ext,v[0],v[1],v[2],v[3],a,b,c)}}
+  return {pos:new Float32Array(P),idx:new Uint32Array(ext),parts:parts.map(p=>({idx:new Uint32Array(p)}))};
 }
 
-function smooth(M,it){
+function smooth(M,it,lockZ){
   if(!it)return M;
-  const P=M.pos,I=M.idx,n=P.length/3,deg=new Uint32Array(n+1);
-  for(let t=0;t<I.length;t+=3)for(let e=0;e<3;e++){deg[I[t+e]]+=2}
+  const P=M.pos,n=P.length/3,deg=new Uint32Array(n+1),A=M.parts.map(p=>p.idx);
+  for(const I of A)for(let t=0;t<I.length;t+=3)for(let e=0;e<3;e++)deg[I[t+e]]+=2;
   const off=new Uint32Array(n+1);for(let v=0;v<n;v++)off[v+1]=off[v]+deg[v];
   const nb=new Uint32Array(off[n]),fill=off.slice(0,n);
-  for(let t=0;t<I.length;t+=3)for(let e=0;e<3;e++){const a=I[t+e],b=I[t+(e+1)%3];nb[fill[a]++]=b;nb[fill[b]++]=a}
+  for(const I of A)for(let t=0;t<I.length;t+=3)for(let e=0;e<3;e++){const a=I[t+e],b=I[t+(e+1)%3];nb[fill[a]++]=b;nb[fill[b]++]=a}
   const Q=new Float32Array(P.length);
   for(let s=0;s<it*2;s++){const lam=s%2?-0.53:0.5;
     for(let v=0;v<n;v++){let x=0,y=0,z=0;const o0=off[v],o1=off[v+1];
       for(let o=o0;o<o1;o++){const u=nb[o]*3;x+=P[u];y+=P[u+1];z+=P[u+2]}
       const c=o1-o0||1,b=v*3;
-      Q[b]=P[b]+lam*(x/c-P[b]);Q[b+1]=P[b+1]+lam*(y/c-P[b+1]);Q[b+2]=P[b+2]+lam*(z/c-P[b+2])}
+      Q[b]=P[b]+lam*(x/c-P[b]);Q[b+1]=P[b+1]+lam*(y/c-P[b+1]);Q[b+2]=lockZ?P[b+2]:P[b+2]+lam*(z/c-P[b+2])}
     P.set(Q)}
   return M;
 }
@@ -381,55 +469,95 @@ function buildRelief(p){
   for(let j=0;j<ny-1;j++){
     quad(P,I,t(0,j),t(0,j+1),b(0,j+1),b(0,j),-1,0,0);
     quad(P,I,t(nx-1,j),t(nx-1,j+1),b(nx-1,j+1),b(nx-1,j),1,0,0)}
-  return {pos:new Float32Array(P),idx:new Uint32Array(I)};
+  const idx=new Uint32Array(I);
+  return {pos:new Float32Array(P),idx,parts:[{idx}]};
 }
 
+const noObj="Aucun objet détecté : ajustez la tolérance ou cochez « Inverser ».";
 function buildSilhouette(p){
-  const R=+$('sRes').value,M=getMask(p,Math.min(800,R*3));
-  if(!M)throw new Error("Aucun objet détecté : ajustez la tolérance ou cochez « Inverser ».");
-  const big=Math.max(M.w,M.h),size=+$('sW').value,v=size/R;
-  const nx=Math.max(1,Math.round(R*M.w/big)),ny=Math.max(1,Math.round(R*M.h/big));
-  const T=+$('sT').value,nz=Math.max(1,Math.round(T/v)),f=sampler(M),sol=new Uint8Array(nx*ny*nz);
-  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)if(f((i+.5)/nx,1-(j+.5)/ny))for(let k=0;k<nz;k++)sol[i+nx*(j+ny*k)]=1;
-  return smooth(voxMesh(nx,ny,nz,sol,size*M.w/big/nx,size*M.h/big/ny,T/nz),+$('smooth').value);
+  const R=+$('sRes').value,N=Math.min(800,R*3),size=+$('sW').value,T=+$('sT').value,mc=multi();
+  seg=mc?segment(p,N,M=>size/Math.max(M.w,M.h)):null;
+  const M=mc?seg?.M:getMask(p,N);if(!M)throw new Error(noObj);
+  const big=Math.max(M.w,M.h),nx=Math.max(1,Math.round(R*M.w/big)),ny=Math.max(1,Math.round(R*M.h/big));
+  const f=mc?labSampler(seg):(()=>{const s=sampler(M);return(u,v)=>s(u,v)?0:-1})();
+  const D=Math.min(+$('mcD').value,T*0.8),rz=+$('mcRaise').value;
+  const zs=mc?(rz>0?[0,T-D,T,T+rz]:[0,T-D,T]):[0,T],nz=zs.length-1,G=new Int8Array(nx*ny*nz).fill(-1);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const l=f((i+.5)/nx,1-(j+.5)/ny);if(l<0)continue;
+    const c=i+nx*j;G[c]=0;if(nz>1)G[c+nx*ny]=l;if(nz>2&&l>0)G[c+2*nx*ny]=l}
+  const Mx=smooth(voxMulti(nx,ny,nz,G,size*M.w/big/nx,size*M.h/big/ny,zs,mc?seg.cols.length:1),+$('smooth').value,true);
+  Mx.dir=[0,0,1];Mx.depth=Math.max(T,4)*1.6;return Mx;
 }
 
 function buildVolume(){
-  const fp=byId(roles.front),sp=byId(roles.side),tp=byId(roles.top);
+  const fp=byId(roles.front),sp=byId(roles.side),tp=byId(roles.top),mc=multi();
   if(!fp||!sp)throw new Error('Il faut au moins une vue de face et une vue de profil : choisissez le rôle sous chaque photo.');
-  const R=+$('vRes').value,N=Math.min(800,R*3);
-  const F=getMask(fp,N),S=getMask(sp,N),T=tp?getMask(tp,N):null;
+  const R=+$('vRes').value,N=Math.min(800,R*3),H=+$('vH').value;
+  seg=mc?segment(fp,N,M=>H/M.h):null;
+  const F=mc?seg?.M:getMask(fp,N),S=getMask(sp,N),T=tp?getMask(tp,N):null;
   if(!F||!S||(tp&&!T))throw new Error("Aucun objet détecté sur une des vues : ajustez la tolérance ou cochez « Inverser ».");
-  const H=+$('vH').value,W=H*F.w/F.h,D=H*S.w/S.h,v=Math.max(W,H,D)/R;
-  const nx=Math.max(1,Math.round(W/v)),ny=Math.max(1,Math.round(D/v)),nz=Math.max(1,Math.round(H/v));
-  const fs=sampler(F),ss=sampler(S),ts=T?sampler(T):null,mir=$('vMir').checked,sol=new Uint8Array(nx*ny*nz);
+  const W=H*F.w/F.h,Dp=H*S.w/S.h,v=Math.max(W,H,Dp)/R;
+  const nx=Math.max(1,Math.round(W/v)),ny=Math.max(1,Math.round(Dp/v)),nz=Math.max(1,Math.round(H/v));
+  const fs=sampler(F),ss=sampler(S),ts=T?sampler(T):null,mir=$('vMir').checked,G=new Int8Array(nx*ny*nz).fill(-1);
   for(let k=0;k<nz;k++){const tv=1-(k+.5)/nz;
     for(let j=0;j<ny;j++){const yv=(j+.5)/ny;
       for(let i=0;i<nx;i++){const u=(i+.5)/nx;
-        if(fs(u,tv)&&ss(mir?1-yv:yv,tv)&&(!ts||ts(u,1-yv)))sol[i+nx*(j+ny*k)]=1}}}
-  return smooth(voxMesh(nx,ny,nz,sol,W/nx,D/ny,H/nz),+$('smooth').value);
+        if(fs(u,tv)&&ss(mir?1-yv:yv,tv)&&(!ts||ts(u,1-yv)))G[i+nx*(j+ny*k)]=0}}}
+  if(mc){// les couleurs de la photo de face forment une peau sur l'avant de l'objet
+    const ls=labSampler(seg),dv=Math.max(1,Math.round(+$('mcD').value/(Dp/ny)));
+    for(let k=0;k<nz;k++)for(let i=0;i<nx;i++){const l=ls((i+.5)/nx,1-(k+.5)/nz);if(l<=0)continue;
+      let j=0;while(j<ny&&G[i+nx*(j+ny*k)]<0)j++;
+      for(let e=j+dv;j<e&&j<ny&&G[i+nx*(j+ny*k)]>=0;j++)G[i+nx*(j+ny*k)]=l}}
+  const zs=Array.from({length:nz+1},(_,k)=>k*H/nz);
+  const Mx=smooth(voxMulti(nx,ny,nz,G,W/nx,Dp/ny,zs,mc?seg.cols.length:1),+$('smooth').value,false);
+  Mx.dir=[0,-1,0];Mx.depth=Math.max(+$('mcD').value*3,Dp*0.6);return Mx;
 }
 
+function svol(P,I){let v=0;for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
+  v+=(P[a]*(P[b+1]*P[c+2]-P[b+2]*P[c+1])-P[a+1]*(P[b]*P[c+2]-P[b+2]*P[c])+P[a+2]*(P[b]*P[c+1]-P[b+1]*P[c]))/6}return v}
 function finish(M){
   const P=M.pos;
-  if(mode()==='relief'&&$('rStand').checked)for(let i=0;i<P.length;i+=3){const y=P[i+1];P[i+1]=-P[i+2];P[i+2]=y}let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+  if(mode()==='relief'&&$('rStand').checked)for(let i=0;i<P.length;i+=3){const y=P[i+1];P[i+1]=-P[i+2];P[i+2]=y}
+  let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
   for(let i=0;i<P.length;i+=3)for(let a=0;a<3;a++){const v=P[i+a];if(v<mn[a])mn[a]=v;if(v>mx[a])mx[a]=v}
   const cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2;
   for(let i=0;i<P.length;i+=3){P[i]-=cx;P[i+1]-=cy;P[i+2]-=mn[2]}
-  let vol=0;const I=M.idx;
-  for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
-    vol+=(P[a]*(P[b+1]*P[c+2]-P[b+2]*P[c+1])-P[a+1]*(P[b]*P[c+2]-P[b+2]*P[c])+P[a+2]*(P[b]*P[c+1]-P[b+1]*P[c]))/6}
-  let oh=0;
+  const I=M.idx;let oh=0;
   for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
     const ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2];
     const nz=ux*vy-uy*vx,l=Math.hypot(uy*vz-uz*vy,uz*vx-ux*vz,nz);
     if(l&&nz/l<-0.71&&Math.min(P[a+2],P[b+2],P[c+2])>0.4)oh+=l/2}
-  M.size=[mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]];M.vol=vol;M.oh=oh;return M;
+  M.size=[mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]];M.vol=svol(P,I);M.oh=oh;
+  M.parts.forEach((p,i)=>{p.vol=svol(P,p.idx);p.num=i+1;
+    if(seg){p.col=seg.cols[i];p.name=cname(p.col);p.rank=seg.rank[i]}
+    p.label=seg?(i===0?`1-base-${p.name}`:`${i+1}-${p.name}`).replace(/\s+/g,'-'):'piece'});
+  M.parts=M.parts.filter(p=>p.idx.length);
+  return M;
 }
 
-/* ---------- export STL binaire ---------- */
-function toSTL(M){
-  const P=M.pos,I=M.idx,n=I.length/3,buf=new ArrayBuffer(84+50*n),dv=new DataView(buf);
+/* ---------- pièces à assembler : jeu autour des incrustations ---------- */
+function compact(P,I){
+  const map=new Map(),pos=[],idx=new Uint32Array(I.length);
+  for(let t=0;t<I.length;t++){let v=map.get(I[t]);if(v===undefined){v=pos.length/3;map.set(I[t],v);pos.push(P[I[t]*3],P[I[t]*3+1],P[I[t]*3+2])}idx[t]=v}
+  return {pos:new Float32Array(pos),idx};
+}
+function shrink(m,c){ // décale chaque sommet vers l'intérieur de c mm
+  if(!c)return m;const P=m.pos,I=m.idx,n=P.length/3,N=new Float32Array(P.length),fn=[];
+  for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,d=I[t+2]*3;
+    const ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[d]-P[a],vy=P[d+1]-P[a+1],vz=P[d+2]-P[a+2];
+    let x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;fn.push(x,y,z);
+    for(const q of[a,b,d]){N[q]+=x;N[q+1]+=y;N[q+2]+=z}}
+  for(let v=0;v<n;v++){const l=Math.hypot(N[v*3],N[v*3+1],N[v*3+2])||1;N[v*3]/=l;N[v*3+1]/=l;N[v*3+2]/=l}
+  const md=new Float32Array(n).fill(1);
+  for(let t=0;t<I.length;t+=3)for(let e=0;e<3;e++){const v=I[t+e],f=t;const d=N[v*3]*fn[f]+N[v*3+1]*fn[f+1]+N[v*3+2]*fn[f+2];if(d<md[v])md[v]=d}
+  const Q=P.slice();
+  for(let v=0;v<n;v++){const s=c/Math.max(0.5,md[v]);Q[v*3]-=N[v*3]*s;Q[v*3+1]-=N[v*3+1]*s;Q[v*3+2]-=N[v*3+2]*s}
+  return {pos:Q,idx:I};
+}
+function pieces(gap){return mesh.parts.map((p,i)=>{const m=compact(mesh.pos,p.idx);return Object.assign(i>0?shrink(m,gap):m,{name:p.label,col:p.col})})}
+
+/* ---------- exports ---------- */
+function toSTL(P,I){
+  const n=I.length/3,buf=new ArrayBuffer(84+50*n),dv=new DataView(buf);
   const head='STL binaire - Photo vers STL';for(let i=0;i<head.length;i++)dv.setUint8(i,head.charCodeAt(i)&127);
   dv.setUint32(80,n,true);let o=84;
   for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
@@ -438,45 +566,103 @@ function toSTL(M){
     dv.setFloat32(o,nx/l,true);dv.setFloat32(o+4,ny/l,true);dv.setFloat32(o+8,nz/l,true);o+=12;
     for(const q of[a,b,c]){dv.setFloat32(o,P[q],true);dv.setFloat32(o+4,P[q+1],true);dv.setFloat32(o+8,P[q+2],true);o+=12}
     o+=2}
-  return buf;
+  return new Uint8Array(buf);
 }
-/* ---------- export 3MF (ouvert directement par Bambu Studio) ---------- */
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
 async function zip(files){
-  const parts=[],cen=[];let off=0;
-  for(const [name,text] of files){
-    const raw=new TextEncoder().encode(text),nm=new TextEncoder().encode(name),crc=crc32(raw);
+  const parts=[],cen=[];let off=0;const te=new TextEncoder();
+  for(const [name,content] of files){
+    const raw=typeof content==='string'?te.encode(content):content,nm=te.encode(name),crc=crc32(raw);
     let data=raw,meth=0;
     if(window.CompressionStream){try{data=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());meth=8}catch(e){data=raw;meth=0}}
     const h=new DataView(new ArrayBuffer(30));
-    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(8,meth,true);h.setUint16(12,0x21,true);
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint16(8,meth,true);h.setUint16(12,0x21,true);
     h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,raw.length,true);h.setUint16(26,nm.length,true);
     parts.push(h.buffer,nm,data);
     const c=new DataView(new ArrayBuffer(46));
-    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(10,meth,true);c.setUint16(14,0x21,true);
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x800,true);c.setUint16(10,meth,true);c.setUint16(14,0x21,true);
     c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,raw.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
     cen.push(c.buffer,nm);off+=30+nm.length+data.length;
   }
-  const cs=cen.reduce((a,b)=>a+(b.byteLength),0),e=new DataView(new ArrayBuffer(22));
+  const cs=cen.reduce((a,b)=>a+b.byteLength,0),e=new DataView(new ArrayBuffer(22));
   e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
   return new Blob([...parts,...cen,e.buffer]);
 }
-function to3MF(M,title,bed){
-  const P=M.pos,I=M.idx,r=v=>Math.round(v*1e4)/1e4,out=[];
-  out.push(`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="fr-FR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n<metadata name="Title">${esc(title)}</metadata>\n<metadata name="Application">Photo vers STL</metadata>\n<resources><object id="1" type="model" name="${esc(title)}"><mesh><vertices>\n`);
-  for(let i=0;i<P.length;i+=3)out.push(`<vertex x="${r(P[i])}" y="${r(P[i+1])}" z="${r(P[i+2])}"/>\n`);
-  out.push('</vertices><triangles>\n');
-  for(let t=0;t<I.length;t+=3)out.push(`<triangle v1="${I[t]}" v2="${I[t+1]}" v3="${I[t+2]}"/>\n`);
-  const c=bed?bed/2:0;
-  out.push(`</triangles></mesh></object></resources>\n<build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 ${c} ${c} 0"/></build>\n</model>\n`);
-  return zip([
+// 3MF : un objet, éventuellement composé d'une pièce par couleur (Bambu Studio les charge comme pièces d'un même objet)
+function model3MF(objs,title,bed){
+  const r=v=>Math.round(v*1e4)/1e4,out=[],multi=objs.length>1;
+  out.push(`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="fr-FR" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n<metadata name="Title">${esc(title)}</metadata>\n<metadata name="Application">Photo vers STL</metadata>\n<resources>\n`);
+  if(objs.some(o=>o.col))out.push('<basematerials id="1">'+objs.map(o=>`<base name="${esc(o.name)}" displaycolor="${o.col?hex(o.col).toUpperCase():'#F4F0E6'}"/>`).join('')+'</basematerials>\n');
+  objs.forEach((o,k)=>{const P=o.pos,I=o.idx;
+    out.push(`<object id="${k+2}" type="model" name="${esc(o.name)}"${o.col?` pid="1" pindex="${k}"`:''}><mesh><vertices>\n`);
+    for(let i=0;i<P.length;i+=3)out.push(`<vertex x="${r(P[i])}" y="${r(P[i+1])}" z="${r(P[i+2])}"/>\n`);
+    out.push('</vertices><triangles>\n');
+    for(let t=0;t<I.length;t+=3)out.push(`<triangle v1="${I[t]}" v2="${I[t+1]}" v3="${I[t+2]}"/>\n`);
+    out.push('</triangles></mesh></object>\n')});
+  const top=objs.length+2,c=bed?bed/2:0;
+  if(multi)out.push(`<object id="${top}" type="model" name="${esc(title)}"><components>`+objs.map((o,k)=>`<component objectid="${k+2}"/>`).join('')+'</components></object>\n');
+  out.push(`</resources>\n<build><item objectid="${multi?top:2}" transform="1 0 0 0 1 0 0 0 1 ${c} ${c} 0"/></build>\n</model>\n`);
+  return [
     ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>'],
     ['_rels/.rels','<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'],
-    ['3D/3dmodel.model',out.join('')]
-  ]);
+    ['3D/3dmodel.model',out.join('')]];
 }
+
+/* ---------- plan de montage ---------- */
+function drawPlan(cv,big){
+  const x=cv.getContext('2d');
+  if(!seg||!mesh){cv.width=cv.height=1;return}
+  const {M,lab}=seg,w=M.w,h=M.h,S=Math.min(big/w,big/h),W=Math.round(w*S),H=Math.round(h*S),rows=mesh.parts.length,lh=Math.round(big/17);
+  cv.width=W+40;cv.height=H+40+rows*lh+16;
+  x.fillStyle='#ffffff';x.fillRect(0,0,cv.width,cv.height);
+  const im=new ImageData(w,h);
+  for(let k=0;k<w*h;k++){const l=lab[k];if(l<0)continue;const c=seg.cols[l],o=k*4;
+    const edge=(k%w<w-1&&lab[k+1]!==l)||(k+w<w*h&&lab[k+w]!==l);
+    im.data[o]=edge?20:c[0];im.data[o+1]=edge?20:c[1];im.data[o+2]=edge?28:c[2];im.data[o+3]=255}
+  const t=document.createElement('canvas');t.width=w;t.height=h;t.getContext('2d').putImageData(im,0,0);
+  x.imageSmoothingEnabled=false;x.drawImage(t,20,20,W,H);
+  // un numéro par zone
+  const comp=new Int32Array(w*h).fill(-1),st=new Int32Array(w*h),fs=Math.max(12,Math.round(big/32));
+  x.font=`700 ${fs}px Inter,sans-serif`;x.textAlign='center';x.textBaseline='middle';
+  // distance au bord de chaque zone (chanfrein) : le numéro va au point le plus intérieur
+  const dt=new Float32Array(w*h);
+  for(let k=0;k<w*h;k++){const x0=k%w,y0=(k/w)|0,l=lab[k];
+    dt[k]=l<0||x0===0||y0===0||x0===w-1||y0===h-1||lab[k-1]!==l||lab[k+1]!==l||lab[k-w]!==l||lab[k+w]!==l?0:1e9}
+  for(let y=1;y<h;y++)for(let x=1;x<w-1;x++){const k=y*w+x;if(dt[k])dt[k]=Math.min(dt[k],dt[k-1]+1,dt[k-w]+1,dt[k-w-1]+1.41,dt[k-w+1]+1.41)}
+  for(let y=h-2;y>=0;y--)for(let x=w-2;x>0;x--){const k=y*w+x;if(dt[k])dt[k]=Math.min(dt[k],dt[k+1]+1,dt[k+w]+1,dt[k+w+1]+1.41,dt[k+w-1]+1.41)}
+  for(let k=0;k<w*h;k++){if(lab[k]<0||comp[k]>=0)continue;const l=lab[k];let sp=0,n=0,best=k;st[sp++]=k;comp[k]=k;
+    while(sp){const q=st[--sp],qx=q%w,qy=(q/w)|0;n++;if(dt[q]>dt[best])best=q;
+      for(const [ok,r] of[[qx>0,q-1],[qx<w-1,q+1],[qy>0,q-w],[qy<h-1,q+w]])if(ok&&lab[r]===l&&comp[r]<0){comp[r]=k;st[sp++]=r}}
+    if(n*S*S<fs*fs*0.6)continue;
+    const px=best%w,py=(best/w)|0;
+    const X=20+(px+.5)*S,Y=20+(py+.5)*S;
+    x.fillStyle='#fff';x.beginPath();x.arc(X,Y,fs*0.75,0,7);x.fill();x.lineWidth=2;x.strokeStyle='#14151c';x.stroke();
+    x.fillStyle='#14151c';x.fillText(String(l+1),X,Y+1)}
+  x.textAlign='left';x.font=`500 ${Math.round(lh*0.5)}px Inter,sans-serif`;
+  mesh.parts.forEach((p,i)=>{const y=H+40+i*lh+lh/2;
+    x.fillStyle=hex(p.col);x.fillRect(20,y-lh*0.32,lh*0.64,lh*0.64);x.strokeStyle='#14151c';x.lineWidth=1;x.strokeRect(20,y-lh*0.32,lh*0.64,lh*0.64);
+    x.fillStyle='#14151c';x.fillText(`${p.num} · ${p.num>1?'incrustation':'base'} ${p.name} ${hex(p.col)} · ≈ ${grams(p.vol)}`,20+lh,y+1)});
+}
+function readme(){
+  const pr=printer(),sep=way()==='sep',m=mode(),gap=+$('mcGap').value,D=+$('mcD').value;
+  const L=[`Photo vers STL — pièce multicolore (${mesh.parts.length} couleurs)`,`Imprimante : ${pr.name}`,`Dimensions assemblée : ${mesh.size.map(v=>fmt(v)).join(' × ')} mm`,'',
+    'PIÈCES',...mesh.parts.map((p,i)=>`  ${p.label}.stl : filament ${p.name} (${hex(p.col)}), ≈ ${grams(p.vol)} de PLA si plein`),'',
+    'IMPRESSION',`  Une impression par fichier, avec le filament indiqué. Profil conseillé : 0.20mm Standard${pr.tag}, remplissage 15 %.`,
+    m==='silhouette'?'  Posez chaque pièce face plate sur le plateau (c\u2019est déjà le cas à l\u2019ouverture).':'  Base : posée sur sa face du dessous. Incrustations : posez la face arrière (côté intérieur) sur le plateau, supports en arbre si Bambu Studio les demande.',
+    '  Gardez la compensation de « pied d\u2019éléphant » activée : la première couche plus large gênerait l\u2019emboîtement.','',
+    'MONTAGE (voir plan-de-montage.png : chaque zone porte le numéro de sa pièce)',
+    '  1. Retirez les bavures de chaque pièce (cutter, papier de verre fin).',
+    `  2. Posez la base (1) à plat, logements vers ${m==='silhouette'?'le haut':'vous'}.`,
+    '  3. Placez d\u2019abord les plus grandes incrustations, puis les petites, en suivant les numéros du plan.',
+    `  4. Jeu prévu : ${fmt(gap,2)} mm par côté. Si une pièce force, poncez légèrement ses bords ; si elle flotte, une goutte de colle cyanoacrylate.`,
+    '  5. Trop serré ou trop lâche partout : changez le « jeu d\u2019assemblage » dans l\u2019application et réimprimez seulement les incrustations.',
+    `  Les couleurs occupent les ${fmt(D)} mm ${m==='silhouette'?'du dessus':'de l\u2019avant'} de la pièce.`];
+  return L.join('\r\n')+'\r\n';
+}
+
+/* ---------- téléchargements ---------- */
 let dl=null;
 try{window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{})}catch(e){}
 function note(t){$('note').textContent=t}
@@ -492,10 +678,16 @@ async function offer(name,blob){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
   document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);note('Téléchargé : '+name);
 }
-$('dl').addEventListener('click',()=>{if(mesh)offer(baseName()+'.stl',new Blob([toSTL(mesh)]))});
+$('dl').addEventListener('click',()=>{if(mesh)offer(baseName()+'.stl',new Blob([toSTL(mesh.pos,mesh.idx)]))});
 $('dl3').addEventListener('click',async()=>{
-  if(!mesh)return;note('Préparation du 3MF…');
-  const n=baseName();offer(n+'.3mf',await to3MF(mesh,n,printer().bed));
+  if(!mesh)return;const n=baseName(),bed=printer().bed;note('Préparation…');
+  if(!multi()||mesh.parts.length<2){offer(n+'.3mf',await zip(model3MF([Object.assign(compact(mesh.pos,mesh.idx),{name:n})],n,bed)));return}
+  if(way()==='ams'){offer(n+'-multicolore.3mf',await zip(model3MF(pieces(0),n,bed)));return}
+  const ps=pieces(+$('mcGap').value),files=ps.map(p=>[p.name+'.stl',toSTL(p.pos,p.idx)]);
+  const cv=document.createElement('canvas');drawPlan(cv,1200);
+  const png=new Uint8Array(await (await new Promise(r=>cv.toBlob(r,'image/png'))).arrayBuffer());
+  files.push(['plan-de-montage.png',png],['LISEZMOI.txt',readme()],['assemblage.3mf',new Uint8Array(await (await zip(model3MF(ps,n,bed))).arrayBuffer())]);
+  offer(n+'-pieces.zip',await zip(files));
 });
 
 /* ---------- imprimante ---------- */
@@ -503,13 +695,16 @@ const PR={a1:{name:'Bambu Lab A1',bed:256,tag:' @BBL A1'},a1m:{name:'Bambu Lab A
 const printer=()=>PR[$('printer').value]||PR.a1;
 const fits=M=>{const b=printer().bed;return !b||M.size.every(v=>v<=b)};
 function advice(M){
-  const m=mode(),pr=printer(),[w,d,h]=M.size,sup=M.oh>30,rows=[];
+  const m=mode(),pr=printer(),[w,d,h]=M.size,sup=M.oh>30,rows=[],mc=multi()&&M.parts.length>1,n=M.parts.length;
   if(m==='relief'){const lith=$('rInv').checked,st=$('rStand').checked;
     rows.push(['Filament',lith?'PLA blanc (laisse mieux passer la lumière)':'PLA, couleur au choix'],
       ['Profil',`0.12mm Fine${pr.tag}`],['Remplissage',lith?'100 % (indispensable en lithophanie)':'15 %'],
       ['Supports','Non'],['Bordure (brim)',st?'Oui, 5 mm':'Automatique']);
   }else{
-    rows.push(['Filament','PLA'],['Profil',`0.20mm Standard${pr.tag}`],['Remplissage','15 %'],
+    if(!mc)rows.push(['Filament','PLA']);
+    else if(way()==='ams')rows.push(['Filaments',`${n} couleurs dans l'AMS lite`+(n>4?' : trop, l\u2019AMS lite en accepte 4':'')],['Dans Bambu Studio','Attribuez à chaque pièce de l\u2019objet le filament de sa couleur (liste des objets)'],['Purge',`Couleurs limitées aux ${fmt(+$('mcD').value)} mm ${m==='silhouette'?'du dessus':'de l\u2019avant'} : moins de changements de filament`]);
+    else rows.push(['Impressions',`${n} : une par couleur, filament indiqué dans LISEZMOI`],['Assemblage',`jeu de ${fmt(+$('mcGap').value,2)} mm par côté`]);
+    rows.push(['Profil',`0.20mm Standard${pr.tag}`],['Remplissage','15 %'],
       ['Supports',sup?'Oui, en arbre (auto) : '+fmt(M.oh/100)+' cm² en surplomb':'Non nécessaires'],
       ['Bordure (brim)',h>3*Math.min(w,d)?'Oui (pièce haute et fine)':'Automatique']);
   }
@@ -517,13 +712,21 @@ function advice(M){
   return rows;
 }
 function showPrinter(M){
-  const pr=printer(),ok=fits(M),msg=$('fitMsg');
-  $('dl3').textContent=pr.bed?'Télécharger le 3MF pour Bambu Studio':'Télécharger le 3MF';
+  const pr=printer(),ok=fits(M),msg=$('fitMsg'),mc=multi()&&M.parts.length>1;
+  $('dl3').textContent=mc?(way()==='ams'?'Télécharger le 3MF multicolore':'Télécharger les pièces (ZIP)'):pr.bed?'Télécharger le 3MF pour Bambu Studio':'Télécharger le 3MF';
+  $('dl').textContent=mc?'STL entière':'STL';
   msg.className='hint '+(pr.bed?(ok?'ok':'warn'):'');
   msg.textContent=!pr.bed?'Dimensions non vérifiées : contrôlez-les dans votre trancheur.':ok?`Tient sur le plateau de la ${pr.name}.`:`Trop grand pour la ${pr.name} (${pr.bed} mm maximum par côté).`;
   $('fit').hidden=ok;
   $('tips').innerHTML='<h3 style="margin-bottom:10px">Réglages conseillés'+(pr.bed?' dans Bambu Studio':'')+'</h3><dl>'+advice(M).map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')+'</dl>';
 }
+function showColors(M){
+  const box=$('sw');
+  if(!seg||!multi()){box.innerHTML='';return}
+  box.innerHTML=M.parts.map(p=>`<button type="button" class="swb${p.num>1?'':' base'}" data-r="${p.rank}"><i style="background:${hex(p.col)}"></i><span><b>${p.num} · ${esc(p.name)}${p.num>1?'':' · base'}</b><small>${fmt(seg.share[p.num-1]*100,0)} % de la surface · ≈ ${grams(p.vol)}</small></span></button>`).join('');
+  drawPlan($('plan'),520);
+}
+$('sw').addEventListener('click',e=>{const b=e.target.closest('.swb');if(!b)return;$('mcBase').value=b.dataset.r;schedule()});
 $('fit').addEventListener('click',()=>{
   if(!mesh||!printer().bed)return;
   const el=$({relief:'rW',silhouette:'sW',volume:'vH'}[mode()]),f=(printer().bed-6)/Math.max(...mesh.size);
@@ -543,8 +746,7 @@ if(window.THREE){
   scene.add(new THREE.HemisphereLight(0xffffff,0x223366,0.75));
   const sun=new THREE.DirectionalLight(0xffffff,0.85);sun.position.set(0.6,0.9,1);cam.add(sun);scene.add(cam);
   const grp=new THREE.Group();grp.rotation.x=-Math.PI/2;scene.add(grp);
-  const mat=new THREE.MeshStandardMaterial({color:0xf4f0e6,roughness:0.6,metalness:0});
-  let obj=null,grid=null,th=-0.65,ph=1.1,dist=220;const tgt=new THREE.Vector3();
+  let objs=[],grid=null,cur=null,th=-0.65,ph=1.1,dist=220;const tgt=new THREE.Vector3();
   const draw=()=>r.render(scene,cam);
   const place=()=>{cam.position.set(tgt.x+dist*Math.sin(ph)*Math.sin(th),tgt.y+dist*Math.cos(ph),tgt.z+dist*Math.sin(ph)*Math.cos(th));cam.lookAt(tgt);draw()};
   const ro=new ResizeObserver(()=>{const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw()});ro.observe(cv);
@@ -557,30 +759,38 @@ if(window.THREE){
     else if(pts.size===2){const [a,b]=[...pts.values()],dd=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)dist*=pinch/dd;pinch=dd;place()}
   });
   cv.addEventListener('wheel',e=>{e.preventDefault();dist*=Math.exp(e.deltaY*0.0012);place()},{passive:false});
-  view={show(M,flat,bed,over){
-    if(obj){grp.remove(obj);obj.geometry.dispose()}
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(M.pos,3));g.setIndex(new THREE.BufferAttribute(M.idx,1));g.computeVertexNormals();
-    mat.flatShading=flat;mat.needsUpdate=true;obj=new THREE.Mesh(g,mat);grp.add(obj);
-    const [w,d,h]=M.size,span=Math.max(w,d,h),gs=Math.ceil((Math.max(w,d)*1.6+20)/10)*10;
-    if(grid){scene.remove(grid);grid.traverse(o=>o.geometry&&o.geometry.dispose())}
-    grid=new THREE.Group();
-    const gh=new THREE.GridHelper(bed||gs,bed?16:gs/10,0xffffff,0xffffff);gh.material.transparent=true;gh.material.opacity=0.2;grid.add(gh);
-    if(bed){
-      const pl=new THREE.Mesh(new THREE.PlaneGeometry(bed,bed),new THREE.MeshBasicMaterial({color:0x0a1238,transparent:true,opacity:0.35}));
-      pl.rotation.x=-Math.PI/2;pl.position.y=-0.1;grid.add(pl);
-      const hb=bed/2,ln=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-hb,-hb],[hb,-hb],[hb,hb],[-hb,hb]].map(([x,z])=>new THREE.Vector3(x,0.05,z))),
-        new THREE.LineBasicMaterial({color:over?0xff8f80:0xffd23f}));grid.add(ln);
-    }
-    scene.add(grid);
-    tgt.set(0,h/2,0);const want=span*2.6+10;if(!view.fitted||Math.abs(view.span-span)/span>0.25){dist=want;view.fitted=true}view.span=span;place();
-  }};
+  view={
+    explode(){
+      if(!cur)return;const e=multi()?+$('explode').value/100:0,[dx,dy,dz]=cur.dir||[0,0,1];
+      objs.forEach((o,i)=>{const s=i?e*cur.depth*(1+0.5*(i-1)):0;o.position.set(dx*s,dy*s,dz*s)});draw();
+    },
+    show(M,flat,bed,over){
+      objs.forEach(o=>{grp.remove(o);o.geometry.dispose();o.material.dispose()});cur=M;
+      const pa=new THREE.BufferAttribute(M.pos,3);
+      objs=M.parts.map(p=>{const g=new THREE.BufferGeometry();g.setAttribute('position',pa);g.setIndex(new THREE.BufferAttribute(p.idx,1));g.computeVertexNormals();
+        const col=p.col?new THREE.Color(p.col[0]/255,p.col[1]/255,p.col[2]/255):new THREE.Color(0xf4f0e6);
+        const o=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:col,roughness:0.6,metalness:0,flatShading:flat}));grp.add(o);return o});
+      const [w,d,h]=M.size,span=Math.max(w,d,h),gs=Math.ceil((Math.max(w,d)*1.6+20)/10)*10;
+      if(grid){scene.remove(grid);grid.traverse(o=>o.geometry&&o.geometry.dispose())}
+      grid=new THREE.Group();
+      const gh=new THREE.GridHelper(bed||gs,bed?16:gs/10,0xffffff,0xffffff);gh.material.transparent=true;gh.material.opacity=0.2;grid.add(gh);
+      if(bed){
+        const pl=new THREE.Mesh(new THREE.PlaneGeometry(bed,bed),new THREE.MeshBasicMaterial({color:0x0a1238,transparent:true,opacity:0.35}));
+        pl.rotation.x=-Math.PI/2;pl.position.y=-0.1;grid.add(pl);
+        const hb=bed/2,ln=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-hb,-hb],[hb,-hb],[hb,hb],[-hb,hb]].map(([x,z])=>new THREE.Vector3(x,0.05,z))),
+          new THREE.LineBasicMaterial({color:over?0xff8f80:0xffd23f}));grid.add(ln);
+      }
+      scene.add(grid);
+      tgt.set(0,h/2,0);const want=span*2.6+10;if(!view.fitted||Math.abs(view.span-span)/span>0.25){dist=want;view.fitted=true}view.span=span;
+      view.explode();place();
+    }};
 }else{$('status').textContent='Aperçu 3D indisponible (bibliothèque non chargée) : le STL peut quand même être généré.'}
 
 /* ---------- calcul ---------- */
 let timer=0;
 function schedule(){clearTimeout(timer);$('status').textContent='Calcul…';timer=setTimeout(run,220)}
 function run(){
-  const m=mode();
+  const m=mode();seg=null;
   try{
     let M;
     if(m==='relief'){const p=byId(sel);if(!p)throw new Error('Ajoutez une photo.');M=buildRelief(p)}
@@ -588,37 +798,45 @@ function run(){
     else M=buildVolume();
     mesh=finish(M);
     if(view)view.show(mesh,m!=='relief'&&+$('smooth').value===0,printer().bed,!fits(mesh));
-    showPrinter(mesh);
+    showPrinter(mesh);showColors(mesh);
     const [w,d,h]=mesh.size;
     $('stats').innerHTML=[[`${fmt(w)} × ${fmt(d)} × ${fmt(h)} mm`,'largeur × profondeur × hauteur'],[`${fmt(mesh.vol/1000)} cm³`,`≈ ${fmt(mesh.vol/1000*1.24,0)} g de PLA si plein`],[fmt(mesh.idx.length/3,0),'triangles']]
       .map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
-    $('dl').disabled=$('dl3').disabled=false;$('status').textContent=(fits(mesh)?'':'Trop grand pour le plateau · ')+(m==='volume'?'Volume : '+Object.keys(roles).filter(r=>roles[r]).map(r=>roleNames[r]).join(' + '):(byId(sel)?.name||''));
-  }catch(e){mesh=null;$('dl').disabled=$('dl3').disabled=true;$('stats').innerHTML='';$('tips').innerHTML='';$('fit').hidden=true;$('fitMsg').textContent='';$('status').textContent=e.message}
+    $('dl').disabled=$('dl3').disabled=false;
+    const what=m==='volume'?'Volume : '+Object.keys(roles).filter(r=>roles[r]).map(r=>roleNames[r]).join(' + '):(byId(sel)?.name||'');
+    $('status').textContent=(fits(mesh)?'':'Trop grand pour le plateau · ')+(seg?mesh.parts.length+' couleurs · ':'')+what;
+  }catch(e){mesh=null;$('dl').disabled=$('dl3').disabled=true;$('stats').innerHTML='';$('tips').innerHTML='';$('sw').innerHTML='';$('fit').hidden=true;$('fitMsg').textContent='';$('status').textContent=e.message}
 }
 
 /* ---------- réglages ---------- */
-const units={tol:'',rW:' mm',rBase:' mm',rH:' mm',rRes:' pts',rBlur:'',rBorder:' mm',sW:' mm',sT:' mm',sRes:' pts',vH:' mm',vRes:' pts',smooth:''};
-const outs=()=>{for(const k in units)$(k+'-o').textContent=fmt(+$(k).value)+units[k]};
-function setMode(){const m=mode();document.body.dataset.mode=m;$('modeHint').textContent=hints[m];renderPhotos()}
+const units={tol:'',rW:' mm',rBase:' mm',rH:' mm',rRes:' pts',rBlur:'',rBorder:' mm',sW:' mm',sT:' mm',sRes:' pts',vH:' mm',vRes:' pts',smooth:'',mcN:'',mcD:' mm',mcGap:' mm',mcRaise:' mm',mcMin:' mm²',explode:' %'};
+const outs=()=>{for(const k in units)$(k+'-o').textContent=fmt(+$(k).value,2)+units[k]};
+function setMode(){const m=mode(),b=document.body.dataset;b.mode=m;b.mc=$('mc').checked?'1':'';b.way=way();$('modeHint').textContent=hints[m];renderPhotos()}
 document.querySelector('aside').addEventListener('input',e=>{
-  if(e.target.id==='file')return;
-  if(e.target.name==='mode')setMode();
-  else if(['tol','inv','main1','holes'].includes(e.target.id))renderPhotos();
+  const id=e.target.id;
+  if(id==='file')return;
+  if(id==='explode'){outs();view&&view.explode();return}
+  if(id==='mcN')$('mcBase').value=0;
+  if(e.target.name==='mode'||e.target.name==='mcWay'||id==='mc')setMode();
+  else if(['tol','inv','main1','holes'].includes(id))renderPhotos();
   outs();schedule();
 });
 
 /* ---------- photos d'exemple ---------- */
 function canvasOf(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);return c}
-function pawn(x){
+function pawn(x,collar){
   x.fillStyle='#ecebe6';x.fillRect(0,0,400,600);x.fillStyle='#2a2b33';
   x.beginPath();x.arc(200,180,72,0,7);x.fill();
-  x.beginPath();x.ellipse(200,258,72,16,0,0,7);x.fill();
   x.beginPath();x.moveTo(168,262);x.bezierCurveTo(165,360,140,440,122,505);x.lineTo(278,505);x.bezierCurveTo(260,440,235,360,232,262);x.fill();
   x.beginPath();x.roundRect?x.roundRect(98,495,204,40,14):x.rect(98,495,204,40);x.fill();
   x.beginPath();x.roundRect?x.roundRect(72,530,256,42,10):x.rect(72,530,256,42);x.fill();
+  x.fillStyle=collar;x.beginPath();x.ellipse(200,258,72,16,0,0,7);x.fill();
 }
-const s1=addPhoto('exemple-face.png',canvasOf(400,600,pawn),1),s2=addPhoto('exemple-profil.png',canvasOf(400,600,pawn),1);
+function star(x,cx,cy,R,r){x.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r:R;x.lineTo(cx+q*Math.cos(a),cy+q*Math.sin(a))}x.closePath();x.fill()}
+const s1=addPhoto('exemple-face.png',canvasOf(400,600,x=>pawn(x,'#c8322b')),1),s2=addPhoto('exemple-profil.png',canvasOf(400,600,x=>pawn(x,'#2a2b33')),1);
 const s3=addPhoto('exemple-dessus.png',canvasOf(400,400,x=>{x.fillStyle='#ecebe6';x.fillRect(0,0,400,400);x.fillStyle='#2a2b33';x.beginPath();x.arc(200,200,128,0,7);x.fill()}),1);
+const s4=addPhoto('exemple-badge.png',canvasOf(500,500,x=>{x.fillStyle='#ecebe6';x.fillRect(0,0,500,500);
+  x.fillStyle='#1d3f8f';x.beginPath();x.arc(250,250,215,0,7);x.fill();x.fillStyle='#f2c12e';star(x,250,262,165,68);x.fillStyle='#d23a2f';x.beginPath();x.arc(250,262,42,0,7);x.fill()}),1);
 addPhoto('exemple-paysage.png',canvasOf(600,400,(x,w,h)=>{
   let g=x.createLinearGradient(0,0,0,h*.6);g.addColorStop(0,'#2b3a67');g.addColorStop(1,'#f2c49b');x.fillStyle=g;x.fillRect(0,0,w,h);
   x.fillStyle='#fff6d8';x.beginPath();x.arc(410,150,48,0,7);x.fill();
@@ -626,7 +844,7 @@ addPhoto('exemple-paysage.png',canvasOf(600,400,(x,w,h)=>{
   x.fillStyle='#262b38';x.beginPath();x.moveTo(0,300);x.lineTo(90,230);x.lineTo(180,290);x.lineTo(300,210);x.lineTo(420,300);x.lineTo(520,240);x.lineTo(600,290);x.lineTo(600,400);x.lineTo(0,400);x.fill();
   g=x.createLinearGradient(0,320,0,400);g.addColorStop(0,'#9fb3c8');g.addColorStop(1,'#3d4a63');x.fillStyle=g;x.fillRect(0,330,w,70);
 }),1);
-roles.front=s1.id;roles.side=s2.id;roles.top=s3.id;sel=photos[3].id;
+roles.front=s1.id;roles.side=s2.id;roles.top=s3.id;sel=s4.id;
 outs();setMode();run();
 }
 </script>
