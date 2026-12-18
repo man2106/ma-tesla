@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Photo vers STL</title>
-<meta name="claude:search" content="Application qui transforme une ou plusieurs photos en fichier STL pour imprimante 3D. On importe des photos, on choisit un mode (relief ou lithophanie, silhouette extrudée, ou volume reconstruit à partir des vues de face, de profil et de dessus), on règle les dimensions en millimètres, on fait tourner le modèle en 3D sur le plateau de l'imprimante puis on télécharge le STL ou un 3MF prêt pour Bambu Studio, avec les réglages conseillés pour une Bambu Lab A1 ou A1 mini. Pour une pièce multicolore, les couleurs de la photo sont séparées en pièces : base avec logements et incrustations à emboîter, avec jeu d'assemblage, vue éclatée et plan de montage, ou un 3MF multicolore pour l'AMS lite. Interface blanche avec un grand aperçu 3D sur fond bleu cobalt, comme un trancheur d'impression 3D simplifié.">
+<meta name="claude:search" content="Application qui transforme une ou plusieurs photos en fichier STL pour imprimante 3D. On importe des photos, on choisit un mode (relief ou lithophanie, silhouette extrudée, ou volume reconstruit à partir des vues de face, de profil et de dessus), on règle les dimensions en millimètres, on fait tourner le modèle en 3D sur le plateau de l'imprimante puis on télécharge le STL ou un 3MF prêt pour Bambu Studio, avec les réglages conseillés pour une Bambu Lab A1 ou A1 mini. Pour une pièce multicolore, les couleurs de la photo sont séparées en pièces : base avec logements et incrustations à emboîter, avec jeu d'assemblage, tenons d'alignement en mode volume, vue éclatée et plan de montage, ou un 3MF multicolore pour l'AMS lite. Interface blanche avec un grand aperçu 3D sur fond bleu cobalt, comme un trancheur d'impression 3D simplifié.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -157,6 +157,9 @@ body:not([data-mc="1"]) .mcon{display:none}body:not([data-way=sep]) .wsep{displa
       <div class="row"><div><label for="mcD">Épaisseur des couleurs</label><output id="mcD-o"></output></div><input type="range" id="mcD" min="0.4" max="10" step="0.2" value="1.6"></div>
       <div class="row wsep"><div><label for="mcGap">Jeu d'assemblage (par côté)</label><output id="mcGap-o"></output></div><input type="range" id="mcGap" min="0" max="0.5" step="0.05" value="0.15"></div>
       <div class="row" data-for="silhouette"><div><label for="mcRaise">Les couleurs dépassent de</label><output id="mcRaise-o"></output></div><input type="range" id="mcRaise" min="0" max="3" step="0.2" value="0"></div>
+      <label class="chk wsep" data-for="volume"><input type="checkbox" id="pegOn" checked> Tenons d'alignement entre incrustations et base</label>
+      <div class="row wsep" data-for="volume"><div><label for="pegD">Diamètre des tenons</label><output id="pegD-o"></output></div><input type="range" id="pegD" min="1.5" max="8" step="0.5" value="3"></div>
+      <div class="row wsep" data-for="volume"><div><label for="pegL">Longueur des tenons</label><output id="pegL-o"></output></div><input type="range" id="pegL" min="1" max="10" step="0.5" value="3"></div>
       <div class="row"><div><label for="mcMin">Ignorer les zones de moins de</label><output id="mcMin-o"></output></div><input type="range" id="mcMin" min="0" max="40" value="4"></div>
       <div class="row"><div><label for="explode">Vue éclatée</label><output id="explode-o"></output></div><input type="range" id="explode" min="0" max="100" value="60"></div>
       <input type="hidden" id="mcBase" value="0">
@@ -201,7 +204,7 @@ body:not([data-mc="1"]) .mcon{display:none}body:not([data-way=sep]) .wsep{displa
       <p><b>Silhouette</b> : le contour de l'objet est découpé et extrudé (porte-clés, logo, emporte-pièce).</p>
       <p><b>Volume multi-photos</b> : les contours de face, de profil et éventuellement de dessus sont croisés pour sculpter un volume.</p></div>
     <div><h3>Pièce multicolore</h3>
-      <p>Les couleurs de la photo sont regroupées. La couleur principale forme la <b>base</b>, creusée de logements ; chaque autre couleur devient une <b>incrustation</b> qui s'y emboîte (sur le dessus en mode silhouette, sur l'avant en mode volume).</p>
+      <p>Les couleurs de la photo sont regroupées. La couleur principale forme la <b>base</b>, creusée de logements ; chaque autre couleur devient une <b>incrustation</b> qui s'y emboîte (sur le dessus en mode silhouette, sur l'avant en mode volume). En mode volume, des <b>tenons</b> à l'arrière des incrustations entrent dans des trous de la base : la pièce se place toute seule, dans le bon sens.</p>
       <p><b>AMS lite</b> : un seul 3MF, une pièce par couleur, imprimé en une fois. <b>Pièces séparées</b> : un ZIP avec un STL par couleur, réduit du jeu d'assemblage, le plan de montage numéroté et la notice.</p>
       <p>Imprimez d'abord une petite incrustation pour vérifier le jeu : 0,1 mm serre, 0,2 mm glisse.</p></div>
     <div><h3>Imprimer sur la Bambu Lab A1</h3><ol>
@@ -411,6 +414,27 @@ function tri(P,I,a,b,c,hx,hy,hz){
 }
 function quad(P,I,a,b,c,d,hx,hy,hz){tri(P,I,a,b,c,hx,hy,hz);tri(P,I,a,c,d,hx,hy,hz)}
 
+// Retire les parties d'incrustation de moins de 2 voxels d'épaisseur (ouverture morphologique 2×2×2, ou 2×2 par couche) :
+// une pellicule trop fine se replierait sur elle-même une fois le jeu d'assemblage retiré. Elle redevient de la base.
+function openParts(G,nx,ny,nz,flat){
+  const dk=flat?0:1,E=new Uint8Array(G.length),id=(i,j,k)=>i+nx*(j+ny*k);
+  for(let k=0;k<nz-dk;k++)for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){const l=G[id(i,j,k)];if(l<=0)continue;let ok=1;
+    for(let c=0;c<=dk&&ok;c++)for(let b=0;b<2&&ok;b++)for(let a=0;a<2&&ok;a++)if(G[id(i+a,j+b,k+c)]!==l)ok=0;E[id(i,j,k)]=ok}
+  for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const q=id(i,j,k);if(G[q]<=0)continue;let keep=0;
+    for(let c=0;c<=dk&&!keep;c++)for(let b=0;b<2&&!keep;b++)for(let a=0;a<2&&!keep;a++){const x=i-a,y=j-b,z=k-c;if(x>=0&&y>=0&&z>=0&&E[id(x,y,z)])keep=1}
+    if(!keep)G[q]=0}
+}
+// Deux voxels d'une même pièce qui ne se touchent que par une arête donnent un maillage non étanche : on comble le coin.
+function fixDiag(G,nx,ny,nz){
+  const S=[1,nx,nx*ny],D=[nx,ny,nz];
+  for(let pass=0;pass<6;pass++){let ch=0;
+    for(const [u,v] of[[0,1],[0,2],[1,2]]){const w=3-u-v;
+      for(let c=0;c<D[w];c++)for(let b=0;b<D[v]-1;b++)for(let a=0;a<D[u]-1;a++){
+        const p=a*S[u]+b*S[v]+c*S[w],q=p+S[u],r=p+S[v],t=p+S[u]+S[v],la=G[p],lb=G[q],lc=G[r],ld=G[t];
+        if(la>=0&&la===ld&&lb!==la&&lc!==la){G[q]=la;ch++}else if(lb>=0&&lb===lc&&la!==lb&&ld!==lb){G[p]=lb;ch++}}}
+    if(!ch)break}
+}
+
 // Grille de voxels étiquetés (-1 = vide, 0 = base, 1.. = couleurs). Les pièces partagent leurs sommets.
 function voxMulti(nx,ny,nz,G,sx,sy,zs,np){
   const NX=nx+1,NY=ny+1,vmap=new Int32Array(NX*NY*(nz+1)).fill(-1),P=[],parts=Array.from({length:np},()=>[]),ext=[];
@@ -484,6 +508,8 @@ function buildSilhouette(p){
   const zs=mc?(rz>0?[0,T-D,T,T+rz]:[0,T-D,T]):[0,T],nz=zs.length-1,G=new Int8Array(nx*ny*nz).fill(-1);
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const l=f((i+.5)/nx,1-(j+.5)/ny);if(l<0)continue;
     const c=i+nx*j;G[c]=0;if(nz>1)G[c+nx*ny]=l;if(nz>2&&l>0)G[c+2*nx*ny]=l}
+  if(mc)openParts(G,nx,ny,nz,true);
+  fixDiag(G,nx,ny,nz);
   const Mx=smooth(voxMulti(nx,ny,nz,G,size*M.w/big/nx,size*M.h/big/ny,zs,mc?seg.cols.length:1),+$('smooth').value,true);
   Mx.dir=[0,0,1];Mx.depth=Math.max(T,4)*1.6;return Mx;
 }
@@ -503,13 +529,51 @@ function buildVolume(){
       for(let i=0;i<nx;i++){const u=(i+.5)/nx;
         if(fs(u,tv)&&ss(mir?1-yv:yv,tv)&&(!ts||ts(u,1-yv)))G[i+nx*(j+ny*k)]=0}}}
   if(mc){// les couleurs de la photo de face forment une peau sur l'avant de l'objet
-    const ls=labSampler(seg),dv=Math.max(1,Math.round(+$('mcD').value/(Dp/ny)));
+    const ls=labSampler(seg),dv=Math.max(2,Math.round(+$('mcD').value/(Dp/ny)));
     for(let k=0;k<nz;k++)for(let i=0;i<nx;i++){const l=ls((i+.5)/nx,1-(k+.5)/nz);if(l<=0)continue;
       let j=0;while(j<ny&&G[i+nx*(j+ny*k)]<0)j++;
       for(let e=j+dv;j<e&&j<ny&&G[i+nx*(j+ny*k)]>=0;j++)G[i+nx*(j+ny*k)]=l}}
+  if(mc)openParts(G,nx,ny,nz,false);
+  const pegs=mc&&way()==='sep'&&$('pegOn').checked?addPegs(G,nx,ny,nz,W/nx,Dp/ny,H/nz,H):[];
+  fixDiag(G,nx,ny,nz);
   const zs=Array.from({length:nz+1},(_,k)=>k*H/nz);
   const Mx=smooth(voxMulti(nx,ny,nz,G,W/nx,Dp/ny,zs,mc?seg.cols.length:1),+$('smooth').value,false);
-  Mx.dir=[0,-1,0];Mx.depth=Math.max(+$('mcD').value*3,Dp*0.6);return Mx;
+  Mx.dir=[0,-1,0];Mx.depth=Math.max(+$('mcD').value*3,Dp*0.6)+(pegs.length?+$('pegL').value:0);Mx.pegs=pegs;return Mx;
+}
+
+/* Tenons d'alignement : des voxels de l'incrustation s'enfoncent dans la base, qui garde le trou de même forme.
+   Le jeu d'assemblage (rétrécissement des incrustations) donne ensuite le jeu du tenon dans son trou. */
+function addPegs(G,nx,ny,nz,sx,sy,sz,H){
+  const r=+$('pegD').value/2,Lv=Math.max(1,Math.round(+$('pegL').value/sy)),FL=new Int8Array(nx*nz).fill(-1),JE=new Int32Array(nx*nz);
+  const at=(i,j,k)=>G[i+nx*(j+ny*k)];
+  for(let k=0;k<nz;k++)for(let i=0;i<nx;i++){let j=0;while(j<ny&&at(i,j,k)<0)j++;if(j>=ny)continue;
+    const l=at(i,j,k),c=i+nx*k;FL[c]=l;while(j<ny&&at(i,j,k)===l)j++;JE[c]=j}
+  // distance (mm) de chaque colonne au bord de sa zone de couleur, vue de face
+  const dt=new Float32Array(nx*nz),dg=Math.hypot(sx,sz);
+  for(let k=0;k<nz;k++)for(let i=0;i<nx;i++){const c=i+nx*k,l=FL[c];
+    dt[c]=l<=0?0:(i===0||k===0||i===nx-1||k===nz-1||FL[c-1]!==l||FL[c+1]!==l||FL[c-nx]!==l||FL[c+nx]!==l)?Math.min(sx,sz)/2:1e9}
+  for(let k=1;k<nz;k++)for(let i=1;i<nx-1;i++){const c=i+nx*k;if(dt[c]>0)dt[c]=Math.min(dt[c],dt[c-1]+sx,dt[c-nx]+sz,dt[c-nx-1]+dg,dt[c-nx+1]+dg)}
+  for(let k=nz-2;k>=0;k--)for(let i=nx-2;i>0;i--){const c=i+nx*k;if(dt[c]>0)dt[c]=Math.min(dt[c],dt[c+1]+sx,dt[c+nx]+sz,dt[c+nx+1]+dg,dt[c+nx-1]+dg)}
+  const need=r+0.8,ri=Math.ceil(r/sx),rk=Math.ceil(r/sz),seen=new Uint8Array(nx*nz),pegs=[];
+  const disk=(ci,ck)=>{const out=[];for(let dk=-rk;dk<=rk;dk++)for(let di=-ri;di<=ri;di++){
+    const i=ci+di,k=ck+dk;if((di*sx)**2+(dk*sz)**2<=r*r+1e-6&&i>=0&&k>=0&&i<nx&&k<nz)out.push([i,k])}return out.length?out:[[ci,ck]]};
+  const place=(ci,ck,l)=>{
+    const cols=disk(ci,ck);let L=Lv;
+    for(const [i,k] of cols){const c=i+nx*k;if(FL[c]!==l)return false;
+      let n=0;while(JE[c]+n<ny&&at(i,JE[c]+n,k)===0)n++;L=Math.min(L,n-1)}   // garder au moins un voxel de base derrière le trou
+    if(L<1)return false;
+    for(const [i,k] of cols){const c=i+nx*k;for(let j=JE[c];j<JE[c]+L;j++)G[i+nx*(j+ny*k)]=l}
+    pegs.push({num:l+1,u:(ci+.5)/nx,v:1-(ck+.5)/nz,rv:r/H,len:L*sy});return true};
+  for(let c0=0;c0<nx*nz;c0++){if(FL[c0]<=0||seen[c0])continue;const l=FL[c0],comp=[],st=[c0];seen[c0]=1;
+    while(st.length){const c=st.pop(),i=c%nx,k=(c/nx)|0;comp.push(c);
+      for(const [ok,q] of[[i>0,c-1],[i<nx-1,c+1],[k>0,c-nx],[k<nz-1,c+nx]])if(ok&&FL[q]===l&&!seen[q]){seen[q]=1;st.push(q)}}
+    const cand=comp.filter(c=>dt[c]>=need).sort((a,b)=>dt[b]-dt[a]);if(!cand.length)continue;
+    const p1=cand.find(c=>place(c%nx,(c/nx)|0,l));if(p1===undefined)continue;
+    // deuxième tenon le plus loin possible du premier : bloque aussi la rotation
+    const x1=(p1%nx)*sx,z1=((p1/nx)|0)*sz,far=cand.map(c=>[c,Math.hypot((c%nx)*sx-x1,((c/nx)|0)*sz-z1)]).filter(([,d])=>d>=3*r+2).sort((a,b)=>b[1]-a[1]);
+    for(const [c] of far)if(place(c%nx,(c/nx)|0,l))break;
+  }
+  return pegs;
 }
 
 function svol(P,I){let v=0;for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
@@ -614,15 +678,19 @@ function model3MF(objs,title,bed){
 function drawPlan(cv,big){
   const x=cv.getContext('2d');
   if(!seg||!mesh){cv.width=cv.height=1;return}
-  const {M,lab}=seg,w=M.w,h=M.h,S=Math.min(big/w,big/h),W=Math.round(w*S),H=Math.round(h*S),rows=mesh.parts.length,lh=Math.round(big/17);
-  cv.width=W+40;cv.height=H+40+rows*lh+16;
+  const {M}=seg,w=M.w,h=M.h,has=new Set(mesh.parts.map(p=>p.num)),lab=seg.lab.map(l=>l<0?-1:has.has(l+1)?l:0),S=Math.min(big/w,big/h),W=Math.round(w*S),H=Math.round(h*S),rows=mesh.parts.length,lh=Math.round(big/17);
+  const pg=(mesh.pegs||[]).length?1:0,legend=p=>`${p.num} · ${p.num>1?'incrustation':'base'} ${p.name} ${hex(p.col)} · ≈ ${grams(p.vol)}`,
+    pegTxt=()=>`tenon (${mesh.pegs.length}) : il sort de l\u2019incrustation et entre dans le trou de la base`;
+  x.font=`500 ${Math.round(lh*0.5)}px Inter,sans-serif`;
+  const lw=Math.max(...mesh.parts.map(p=>x.measureText(legend(p)).width),pg?x.measureText(pegTxt()).width:0)+lh+40;
+  cv.width=Math.ceil(Math.max(W+40,lw));cv.height=H+40+(rows+pg)*lh+16;const ox=Math.round((cv.width-W-40)/2);
   x.fillStyle='#ffffff';x.fillRect(0,0,cv.width,cv.height);
   const im=new ImageData(w,h);
   for(let k=0;k<w*h;k++){const l=lab[k];if(l<0)continue;const c=seg.cols[l],o=k*4;
     const edge=(k%w<w-1&&lab[k+1]!==l)||(k+w<w*h&&lab[k+w]!==l);
     im.data[o]=edge?20:c[0];im.data[o+1]=edge?20:c[1];im.data[o+2]=edge?28:c[2];im.data[o+3]=255}
   const t=document.createElement('canvas');t.width=w;t.height=h;t.getContext('2d').putImageData(im,0,0);
-  x.imageSmoothingEnabled=false;x.drawImage(t,20,20,W,H);
+  x.imageSmoothingEnabled=false;x.translate(ox,0);x.drawImage(t,20,20,W,H);
   // un numéro par zone
   const comp=new Int32Array(w*h).fill(-1),st=new Int32Array(w*h),fs=Math.max(12,Math.round(big/32));
   x.font=`700 ${fs}px Inter,sans-serif`;x.textAlign='center';x.textBaseline='middle';
@@ -637,25 +705,32 @@ function drawPlan(cv,big){
       for(const [ok,r] of[[qx>0,q-1],[qx<w-1,q+1],[qy>0,q-w],[qy<h-1,q+w]])if(ok&&lab[r]===l&&comp[r]<0){comp[r]=k;st[sp++]=r}}
     if(n*S*S<fs*fs*0.6)continue;
     const px=best%w,py=(best/w)|0;
-    const X=20+(px+.5)*S,Y=20+(py+.5)*S;
+    let X=20+(px+.5)*S,Y=20+(py+.5)*S;
+    for(const g of mesh.pegs||[])if(g.num===l+1&&Math.hypot(20+g.u*W-X,20+g.v*H-Y)<fs*1.2+g.rv*h*S)Y-=fs*1.4+g.rv*h*S;
     x.fillStyle='#fff';x.beginPath();x.arc(X,Y,fs*0.75,0,7);x.fill();x.lineWidth=2;x.strokeStyle='#14151c';x.stroke();
     x.fillStyle='#14151c';x.fillText(String(l+1),X,Y+1)}
-  x.textAlign='left';x.font=`500 ${Math.round(lh*0.5)}px Inter,sans-serif`;
+  for(const g of mesh.pegs||[]){const X=20+g.u*W,Y=20+g.v*H,R=Math.max(5,g.rv*h*S);
+    x.fillStyle='#ffffffcc';x.beginPath();x.arc(X,Y,R,0,7);x.fill();x.setLineDash([4,3]);x.lineWidth=2;x.strokeStyle='#14151c';x.stroke();x.setLineDash([]);
+    x.beginPath();x.moveTo(X-R*0.5,Y);x.lineTo(X+R*0.5,Y);x.moveTo(X,Y-R*0.5);x.lineTo(X,Y+R*0.5);x.stroke()}
+  x.setTransform(1,0,0,1,0,0);x.textAlign='left';x.font=`500 ${Math.round(lh*0.5)}px Inter,sans-serif`;
   mesh.parts.forEach((p,i)=>{const y=H+40+i*lh+lh/2;
     x.fillStyle=hex(p.col);x.fillRect(20,y-lh*0.32,lh*0.64,lh*0.64);x.strokeStyle='#14151c';x.lineWidth=1;x.strokeRect(20,y-lh*0.32,lh*0.64,lh*0.64);
-    x.fillStyle='#14151c';x.fillText(`${p.num} · ${p.num>1?'incrustation':'base'} ${p.name} ${hex(p.col)} · ≈ ${grams(p.vol)}`,20+lh,y+1)});
+    x.fillStyle='#14151c';x.fillText(legend(p),20+lh,y+1)});
+  if(pg){const y=H+40+rows*lh+lh/2,R=lh*0.3;x.beginPath();x.arc(20+lh*0.32,y,R,0,7);x.setLineDash([4,3]);x.lineWidth=2;x.stroke();x.setLineDash([]);
+    x.fillText(pegTxt(),20+lh,y+1)}
 }
 function readme(){
   const pr=printer(),sep=way()==='sep',m=mode(),gap=+$('mcGap').value,D=+$('mcD').value;
   const L=[`Photo vers STL — pièce multicolore (${mesh.parts.length} couleurs)`,`Imprimante : ${pr.name}`,`Dimensions assemblée : ${mesh.size.map(v=>fmt(v)).join(' × ')} mm`,'',
     'PIÈCES',...mesh.parts.map((p,i)=>`  ${p.label}.stl : filament ${p.name} (${hex(p.col)}), ≈ ${grams(p.vol)} de PLA si plein`),'',
     'IMPRESSION',`  Une impression par fichier, avec le filament indiqué. Profil conseillé : 0.20mm Standard${pr.tag}, remplissage 15 %.`,
-    m==='silhouette'?'  Posez chaque pièce face plate sur le plateau (c\u2019est déjà le cas à l\u2019ouverture).':'  Base : posée sur sa face du dessous. Incrustations : posez la face arrière (côté intérieur) sur le plateau, supports en arbre si Bambu Studio les demande.',
+    m==='silhouette'?'  Posez chaque pièce face plate sur le plateau (c\u2019est déjà le cas à l\u2019ouverture).':(mesh.pegs?.length?'  Base : posée sur sa face du dessous. Incrustations : face avant sur le plateau, tenons vers le haut (ils s\u2019impriment ainsi bien droits) ; supports en arbre si la face avant est courbe.':'  Base : posée sur sa face du dessous. Incrustations : posez la face arrière (côté intérieur) sur le plateau, supports en arbre si Bambu Studio les demande.'),
     '  Gardez la compensation de « pied d\u2019éléphant » activée : la première couche plus large gênerait l\u2019emboîtement.','',
     'MONTAGE (voir plan-de-montage.png : chaque zone porte le numéro de sa pièce)',
     '  1. Retirez les bavures de chaque pièce (cutter, papier de verre fin).',
     `  2. Posez la base (1) à plat, logements vers ${m==='silhouette'?'le haut':'vous'}.`,
     '  3. Placez d\u2019abord les plus grandes incrustations, puis les petites, en suivant les numéros du plan.',
+    ...(mesh.pegs?.length?[`     Tenons : ${mesh.pegs.length} au total (Ø ${fmt(+$('pegD').value)} mm, cercles pointillés sur le plan). Engagez-les dans leurs trous avant de presser l\u2019incrustation à fond ; une incrustation à deux tenons ne se pose que dans un seul sens.`]:[]),
     `  4. Jeu prévu : ${fmt(gap,2)} mm par côté. Si une pièce force, poncez légèrement ses bords ; si elle flotte, une goutte de colle cyanoacrylate.`,
     '  5. Trop serré ou trop lâche partout : changez le « jeu d\u2019assemblage » dans l\u2019application et réimprimez seulement les incrustations.',
     `  Les couleurs occupent les ${fmt(D)} mm ${m==='silhouette'?'du dessus':'de l\u2019avant'} de la pièce.`];
@@ -704,6 +779,7 @@ function advice(M){
     if(!mc)rows.push(['Filament','PLA']);
     else if(way()==='ams')rows.push(['Filaments',`${n} couleurs dans l'AMS lite`+(n>4?' : trop, l\u2019AMS lite en accepte 4':'')],['Dans Bambu Studio','Attribuez à chaque pièce de l\u2019objet le filament de sa couleur (liste des objets)'],['Purge',`Couleurs limitées aux ${fmt(+$('mcD').value)} mm ${m==='silhouette'?'du dessus':'de l\u2019avant'} : moins de changements de filament`]);
     else rows.push(['Impressions',`${n} : une par couleur, filament indiqué dans LISEZMOI`],['Assemblage',`jeu de ${fmt(+$('mcGap').value,2)} mm par côté`]);
+    if(m==='volume'&&way()==='sep'&&$('pegOn').checked)rows.push(['Tenons',M.pegs?.length?`${M.pegs.length} tenon${M.pegs.length>1?'s':''} Ø ${fmt(+$('pegD').value)} × ${fmt(+$('pegL').value)} mm`:'Aucun : zones de couleur trop petites ou trop fines pour ce diamètre']);
     rows.push(['Profil',`0.20mm Standard${pr.tag}`],['Remplissage','15 %'],
       ['Supports',sup?'Oui, en arbre (auto) : '+fmt(M.oh/100)+' cm² en surplomb':'Non nécessaires'],
       ['Bordure (brim)',h>3*Math.min(w,d)?'Oui (pièce haute et fine)':'Automatique']);
@@ -809,7 +885,7 @@ function run(){
 }
 
 /* ---------- réglages ---------- */
-const units={tol:'',rW:' mm',rBase:' mm',rH:' mm',rRes:' pts',rBlur:'',rBorder:' mm',sW:' mm',sT:' mm',sRes:' pts',vH:' mm',vRes:' pts',smooth:'',mcN:'',mcD:' mm',mcGap:' mm',mcRaise:' mm',mcMin:' mm²',explode:' %'};
+const units={tol:'',rW:' mm',rBase:' mm',rH:' mm',rRes:' pts',rBlur:'',rBorder:' mm',sW:' mm',sT:' mm',sRes:' pts',vH:' mm',vRes:' pts',smooth:'',mcN:'',mcD:' mm',mcGap:' mm',mcRaise:' mm',mcMin:' mm²',explode:' %',pegD:' mm',pegL:' mm'};
 const outs=()=>{for(const k in units)$(k+'-o').textContent=fmt(+$(k).value,2)+units[k]};
 function setMode(){const m=mode(),b=document.body.dataset;b.mode=m;b.mc=$('mc').checked?'1':'';b.way=way();$('modeHint').textContent=hints[m];renderPhotos()}
 document.querySelector('aside').addEventListener('input',e=>{
@@ -824,16 +900,17 @@ document.querySelector('aside').addEventListener('input',e=>{
 
 /* ---------- photos d'exemple ---------- */
 function canvasOf(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);return c}
-function pawn(x,collar){
+function pawn(x,collar,head){
   x.fillStyle='#ecebe6';x.fillRect(0,0,400,600);x.fillStyle='#2a2b33';
   x.beginPath();x.arc(200,180,72,0,7);x.fill();
   x.beginPath();x.moveTo(168,262);x.bezierCurveTo(165,360,140,440,122,505);x.lineTo(278,505);x.bezierCurveTo(260,440,235,360,232,262);x.fill();
   x.beginPath();x.roundRect?x.roundRect(98,495,204,40,14):x.rect(98,495,204,40);x.fill();
   x.beginPath();x.roundRect?x.roundRect(72,530,256,42,10):x.rect(72,530,256,42);x.fill();
   x.fillStyle=collar;x.beginPath();x.ellipse(200,258,72,16,0,0,7);x.fill();
+  if(head){x.fillStyle=head;x.beginPath();x.arc(200,180,72,0,7);x.fill()}
 }
 function star(x,cx,cy,R,r){x.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r:R;x.lineTo(cx+q*Math.cos(a),cy+q*Math.sin(a))}x.closePath();x.fill()}
-const s1=addPhoto('exemple-face.png',canvasOf(400,600,x=>pawn(x,'#c8322b')),1),s2=addPhoto('exemple-profil.png',canvasOf(400,600,x=>pawn(x,'#2a2b33')),1);
+const s1=addPhoto('exemple-face.png',canvasOf(400,600,x=>pawn(x,'#c8322b','#c8322b')),1),s2=addPhoto('exemple-profil.png',canvasOf(400,600,x=>pawn(x,'#2a2b33')),1);
 const s3=addPhoto('exemple-dessus.png',canvasOf(400,400,x=>{x.fillStyle='#ecebe6';x.fillRect(0,0,400,400);x.fillStyle='#2a2b33';x.beginPath();x.arc(200,200,128,0,7);x.fill()}),1);
 const s4=addPhoto('exemple-badge.png',canvasOf(500,500,x=>{x.fillStyle='#ecebe6';x.fillRect(0,0,500,500);
   x.fillStyle='#1d3f8f';x.beginPath();x.arc(250,250,215,0,7);x.fill();x.fillStyle='#f2c12e';star(x,250,262,165,68);x.fillStyle='#d23a2f';x.beginPath();x.arc(250,262,42,0,7);x.fill()}),1);
