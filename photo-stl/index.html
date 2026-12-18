@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo vers STL</title>
+<meta name="claude:search" content="Application qui transforme une ou plusieurs photos en fichier STL pour imprimante 3D. On importe des photos, on choisit un mode (relief ou lithophanie, silhouette extrudée, ou volume reconstruit à partir des vues de face, de profil et de dessus), on règle les dimensions en millimètres, on fait tourner le modèle en 3D puis on télécharge le STL. Interface blanche avec un grand aperçu 3D sur fond bleu cobalt, comme un trancheur d'impression 3D simplifié.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1022);--ink:light-dark(#12141c,#eef0f8);--mut:light-dark(#596075,#a6acc4);--line:light-dark(#e2e4ec,#262c4a);--panel:light-dark(#f3f4f9,#141936);--view:light-dark(#2346ff,#142090);--acc:#ffd23f;--accink:#1a1600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4vw,46px);font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);font-weight:800}
+h3{font-size:18px;font-weight:700}
+header{padding:20px max(4vw,16px) 16px;display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;border-bottom:1px solid var(--line)}
+header p{margin:0;color:var(--mut);max-width:62ch}
+main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);min-height:calc(100vh - 90px)}
+aside{padding:18px max(2vw,16px) 28px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:22px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--panel);border-radius:12px;padding:4px;gap:4px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{display:grid;place-items:center;text-align:center;min-height:52px;padding:6px;border-radius:9px;font-weight:600;font-size:14px;line-height:1.2;cursor:pointer;color:var(--mut)}
+.seg input:checked+label{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0002}
+.seg input:focus-visible+label{outline:3px solid var(--view);outline-offset:1px}
+.hint{color:var(--mut);font-size:14px;margin:6px 0 0}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:14px;text-align:center;color:var(--mut);font-size:14px}
+.drop.over{border-color:var(--view);background:var(--panel)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:0;font:600 15px Inter,sans-serif;cursor:pointer;background:var(--ink);color:var(--bg)}
+.btn.ghost{background:var(--panel);color:var(--ink)}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--view);outline-offset:2px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:10px;margin-top:12px}
+.ph{position:relative;border:2px solid transparent;border-radius:10px;background:var(--panel);padding:6px;cursor:pointer}
+.ph.on{border-color:var(--view)}
+.ph canvas{display:block;width:100%;aspect-ratio:1;object-fit:contain;border-radius:6px;background:#0001}
+.ph .pn{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.ph select{width:100%;margin-top:4px;font:14px Inter,sans-serif;min-height:36px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.ph .rm{position:absolute;top:2px;right:2px;width:32px;height:32px;border-radius:50%;border:0;background:var(--bg);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;box-shadow:0 1px 3px #0003}
+body:not([data-mode=volume]) .ph select{display:none}
+.set{display:grid;gap:14px}
+.row{display:grid;gap:4px}
+.row>div{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.row output{font-variant-numeric:tabular-nums;color:var(--mut)}
+input[type=range]{width:100%;accent-color:var(--view);height:28px;margin:0}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:32px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--view);flex:none}
+[data-for]{display:none}
+body[data-mode=relief] [data-for~=relief],body[data-mode=silhouette] [data-for~=silhouette],body[data-mode=volume] [data-for~=volume]{display:grid}
+.stage{position:sticky;top:0;align-self:start;height:calc(100vh - 100px);min-height:480px;background:var(--view);color:#fff;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+#cv:active{cursor:grabbing}
+.top{position:absolute;left:16px;right:16px;top:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;pointer-events:none;font-size:14px}
+#status{background:#0003;padding:4px 10px;border-radius:20px}
+.bar{position:absolute;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;pointer-events:none}
+.stats{display:flex;flex-wrap:wrap;gap:4px 22px}
+.stats b{display:block;font:700 clamp(20px,2.4vw,28px)/1.1 Archivo,sans-serif}
+.stats span{font-size:13px;opacity:.85}
+#dl{pointer-events:auto;background:var(--acc);color:var(--accink);min-height:52px;padding:0 24px;font-size:16px;border-radius:12px}
+#dl:disabled{opacity:.5;cursor:default}
+#note{font-size:14px;min-height:1.4em;margin-top:6px;text-align:right}
+.band{padding:clamp(28px,4vw,56px) max(4vw,16px);border-top:1px solid var(--line)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px 40px;max-width:1240px;margin-top:20px}
+.cols p,.cols li{color:var(--mut);margin:6px 0}
+.cols ol{padding-left:20px;margin:6px 0}
+.samp{font-size:13px;color:var(--mut);margin:6px 0 0}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}aside{border-right:0;order:2}.stage{order:1;position:relative;height:62vh;min-height:380px}}
+@media(max-width:600px){.stats b{font-size:18px}.stats>div:nth-child(3){display:none}#dl{min-height:46px;padding:0 16px}.top span:last-child{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-mode="volume">
+<header>
+  <h1>Photo vers STL</h1>
+  <p>Transformez une ou plusieurs photos en modèle 3D imprimable. Tout est calculé dans votre navigateur : vos photos ne quittent pas l'appareil.</p>
+</header>
+<main>
+<aside>
+  <section>
+    <h3>1. Mode</h3>
+    <div class="seg" role="radiogroup" aria-label="Mode de création">
+      <input type="radio" name="mode" id="m-relief" value="relief"><label for="m-relief">Relief / lithophanie</label>
+      <input type="radio" name="mode" id="m-silhouette" value="silhouette"><label for="m-silhouette">Silhouette</label>
+      <input type="radio" name="mode" id="m-volume" value="volume" checked><label for="m-volume">Volume multi-photos</label>
+    </div>
+    <p class="hint" id="modeHint"></p>
+  </section>
+
+  <section>
+    <h3>2. Photos</h3>
+    <div class="drop" id="drop">
+      <label class="btn" for="file">Ajouter des photos</label>
+      <input type="file" id="file" accept="image/*" multiple hidden>
+      <p style="margin:8px 0 0">ou glissez-les ici</p>
+    </div>
+    <div id="list"></div>
+    <p class="samp" id="sampNote">Photos d'exemple (un pion vu de face, de profil et de dessus, et un paysage) : ajoutez les vôtres pour les remplacer.</p>
+  </section>
+
+  <section class="set">
+    <h3>3. Réglages</h3>
+
+    <div class="row" data-for="silhouette volume"><div><label for="tol">Détection du fond (tolérance)</label><output id="tol-o"></output></div><input type="range" id="tol" min="5" max="200" value="60"></div>
+    <label class="chk" data-for="silhouette volume"><input type="checkbox" id="inv"> Inverser objet / fond</label>
+    <label class="chk" data-for="silhouette volume"><input type="checkbox" id="main1" checked> Garder seulement l'objet principal</label>
+    <label class="chk" data-for="silhouette volume"><input type="checkbox" id="holes" checked> Boucher les trous</label>
+
+    <div class="row" data-for="relief"><div><label for="rW">Largeur</label><output id="rW-o"></output></div><input type="range" id="rW" min="20" max="250" value="100"></div>
+    <div class="row" data-for="relief"><div><label for="rBase">Épaisseur minimale</label><output id="rBase-o"></output></div><input type="range" id="rBase" min="0.4" max="6" step="0.1" value="0.8"></div>
+    <div class="row" data-for="relief"><div><label for="rH">Hauteur du relief</label><output id="rH-o"></output></div><input type="range" id="rH" min="0.2" max="12" step="0.1" value="2.4"></div>
+    <div class="row" data-for="relief"><div><label for="rRes">Précision</label><output id="rRes-o"></output></div><input type="range" id="rRes" min="40" max="400" step="10" value="180"></div>
+    <div class="row" data-for="relief"><div><label for="rBlur">Adoucissement</label><output id="rBlur-o"></output></div><input type="range" id="rBlur" min="0" max="5" value="1"></div>
+    <div class="row" data-for="relief"><div><label for="rBorder">Cadre</label><output id="rBorder-o"></output></div><input type="range" id="rBorder" min="0" max="10" step="0.5" value="2"></div>
+    <label class="chk" data-for="relief"><input type="checkbox" id="rInv" checked> Lithophanie : zones sombres plus épaisses</label>
+
+    <div class="row" data-for="silhouette"><div><label for="sW">Taille (plus grand côté)</label><output id="sW-o"></output></div><input type="range" id="sW" min="20" max="250" value="80"></div>
+    <div class="row" data-for="silhouette"><div><label for="sT">Épaisseur</label><output id="sT-o"></output></div><input type="range" id="sT" min="0.6" max="30" step="0.2" value="4"></div>
+    <div class="row" data-for="silhouette"><div><label for="sRes">Précision</label><output id="sRes-o"></output></div><input type="range" id="sRes" min="40" max="240" step="10" value="140"></div>
+
+    <div class="row" data-for="volume"><div><label for="vH">Hauteur de l'objet</label><output id="vH-o"></output></div><input type="range" id="vH" min="20" max="250" value="70"></div>
+    <div class="row" data-for="volume"><div><label for="vRes">Précision</label><output id="vRes-o"></output></div><input type="range" id="vRes" min="30" max="160" step="2" value="90"></div>
+    <label class="chk" data-for="volume"><input type="checkbox" id="vMir"> Retourner la vue de profil</label>
+
+    <div class="row" data-for="silhouette volume"><div><label for="smooth">Lissage des arêtes</label><output id="smooth-o"></output></div><input type="range" id="smooth" min="0" max="12" value="4"></div>
+  </section>
+</aside>
+
+<section class="stage" aria-label="Aperçu 3D">
+  <canvas id="cv"></canvas>
+  <div class="top"><span id="status">Calcul…</span><span>Glisser pour tourner · molette ou pincer pour zoomer</span></div>
+  <div class="bar">
+    <div class="stats" id="stats"></div>
+    <div><button class="btn" id="dl" disabled>Télécharger le STL</button><div id="note"></div></div>
+  </div>
+</section>
+</main>
+
+<section class="band">
+  <h2>Pour un bon résultat</h2>
+  <div class="cols">
+    <div><h3>Prendre les photos</h3><ol>
+      <li>Posez l'objet devant un fond uni qui contraste (feuille blanche pour un objet sombre, et l'inverse).</li>
+      <li>Photographiez bien de face, puis exactement de côté (quart de tour), puis de dessus.</li>
+      <li>Reculez et zoomez un peu : la perspective déforme moins.</li>
+      <li>Laissez de la marge autour de l'objet, sans le couper.</li>
+    </ol></div>
+    <div><h3>Ce que fait chaque mode</h3>
+      <p><b>Relief / lithophanie</b> : la luminosité de la photo devient l'épaisseur. Imprimée en blanc et placée devant une lumière, une lithophanie révèle la photo.</p>
+      <p><b>Silhouette</b> : le contour de l'objet est découpé et extrudé (porte-clés, logo, emporte-pièce).</p>
+      <p><b>Volume multi-photos</b> : les contours de face, de profil et éventuellement de dessus sont croisés pour sculpter un volume.</p></div>
+    <div><h3>Limites à connaître</h3>
+      <p>Le mode volume ne voit que les contours : les creux (intérieur d'une tasse, entre les doigts) ne sont pas reconstruits. Pour une copie fidèle d'un objet complexe, il faut une photogrammétrie avec 30 à 100 photos (Meshroom, RealityScan…).</p>
+      <p>Ouvrez ensuite le STL dans votre trancheur (Cura, PrusaSlicer, Bambu Studio) pour l'échelle finale et les supports.</p></div>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const fmt=(n,d=1)=>n.toLocaleString('fr-FR',{maximumFractionDigits:d});
+const photos=[];let sel=null,seq=0;const roles={front:null,side:null,top:null};
+const roleNames={front:'Face',side:'Profil',top:'Dessus'};
+const hints={
+  relief:'Une photo : la luminosité devient le relief. Choisissez la photo dans la liste.',
+  silhouette:"Une photo : le contour de l'objet est découpé puis extrudé. Choisissez la photo dans la liste.",
+  volume:'Deux ou trois photos : indiquez pour chacune si c\u2019est la vue de face, de profil ou de dessus.'
+};
+const mode=()=>document.querySelector('input[name=mode]:checked').value;
+let mesh=null;
+
+/* ---------- photos ---------- */
+function addPhoto(name,src,sample){
+  const s=Math.min(1,1024/Math.max(src.width,src.height));
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(src.width*s));c.height=Math.max(1,Math.round(src.height*s));
+  c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  const p={id:++seq,name,c,sample:!!sample};photos.push(p);return p;
+}
+function autoRole(p){for(const r of['front','side','top'])if(!roles[r]){roles[r]=p.id;return}}
+function roleOf(p){for(const r in roles)if(roles[r]===p.id)return r;return''}
+function byId(id){return photos.find(p=>p.id===id)||null}
+
+async function loadFiles(files){
+  const imgs=[...files].filter(f=>f.type.startsWith('image/'));
+  if(!imgs.length)return;
+  if(photos.length&&photos.every(p=>p.sample)){photos.length=0;roles.front=roles.side=roles.top=null;sel=null}
+  for(const f of imgs){
+    try{const b=await createImageBitmap(f);const p=addPhoto(f.name,b);autoRole(p);sel=p.id}
+    catch(e){note('Impossible de lire '+f.name+' (format non pris en charge ?)')}
+  }
+  $('sampNote').hidden=!photos.some(p=>p.sample);
+  renderPhotos();schedule();
+}
+$('file').addEventListener('change',e=>{loadFiles(e.target.files);e.target.value=''});
+const drop=$('drop');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');loadFiles(e.dataTransfer.files)});
+
+function renderPhotos(){
+  const list=$('list');
+  list.innerHTML=photos.map(p=>`<div class="ph${p.id===sel?' on':''}" data-id="${p.id}"><canvas width="120" height="120"></canvas><div class="pn"></div>
+    <select aria-label="Rôle de la photo"><option value="">Ignorer</option>${Object.keys(roleNames).map(r=>`<option value="${r}">${roleNames[r]}</option>`).join('')}</select>
+    <button class="rm" aria-label="Retirer la photo">×</button></div>`).join('');
+  const m=mode();
+  list.querySelectorAll('.ph').forEach(el=>{
+    const p=byId(+el.dataset.id);
+    el.querySelector('.pn').textContent=p.name;
+    el.querySelector('select').value=roleOf(p);
+    drawThumb(el.querySelector('canvas'),p,m!=='relief');
+  });
+}
+$('list').addEventListener('click',e=>{
+  const el=e.target.closest('.ph');if(!el)return;const id=+el.dataset.id;
+  if(e.target.closest('.rm')){
+    const i=photos.findIndex(p=>p.id===id);photos.splice(i,1);
+    for(const r in roles)if(roles[r]===id)roles[r]=null;
+    if(sel===id)sel=photos[0]?.id??null;
+    renderPhotos();schedule();return;
+  }
+  if(e.target.closest('select'))return;
+  if(sel!==id){sel=id;renderPhotos();schedule()}
+});
+$('list').addEventListener('change',e=>{
+  const s=e.target.closest('select');if(!s)return;const id=+s.closest('.ph').dataset.id;
+  for(const r in roles)if(roles[r]===id)roles[r]=null;
+  if(s.value)roles[s.value]=id;
+  renderPhotos();schedule();
+});
+
+function drawThumb(cv,p,overlay){
+  const x=cv.getContext('2d');x.clearRect(0,0,120,120);
+  const s=Math.min(120/p.c.width,120/p.c.height),w=p.c.width*s,h=p.c.height*s,ox=(120-w)/2,oy=(120-h)/2;
+  x.drawImage(p.c,ox,oy,w,h);
+  if(!overlay)return;
+  const M=getMask(p,140);if(!M)return;
+  const o=document.createElement('canvas');o.width=M.fw;o.height=M.fh;const ox2=o.getContext('2d');
+  const id=ox2.createImageData(M.fw,M.fh);
+  for(let k=0;k<M.full.length;k++)if(M.full[k]){id.data[k*4]=255;id.data[k*4+1]=210;id.data[k*4+2]=63;id.data[k*4+3]=150}
+  ox2.putImageData(id,0,0);x.drawImage(o,ox,oy,w,h);
+}
+
+/* ---------- masque (séparation objet / fond) ---------- */
+function getMask(p,N){
+  const s=N/Math.max(p.c.width,p.c.height);
+  const w=Math.max(2,Math.round(p.c.width*s)),h=Math.max(2,Math.round(p.c.height*s));
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const cx=c.getContext('2d',{willReadFrequently:true});cx.drawImage(p.c,0,0,w,h);
+  const d=cx.getImageData(0,0,w,h).data;
+  let r=0,g=0,b=0,n=0;
+  const acc=o=>{r+=d[o];g+=d[o+1];b+=d[o+2];n++};
+  for(let i=0;i<w;i++){acc(i*4);acc(((h-1)*w+i)*4)}
+  for(let j=0;j<h;j++){acc(j*w*4);acc((j*w+w-1)*4)}
+  r/=n;g/=n;b/=n;
+  const tol=+$('tol').value,inv=$('inv').checked;
+  const m=new Uint8Array(w*h);
+  for(let k=0;k<w*h;k++){const o=k*4,dr=d[o]-r,dg=d[o+1]-g,db=d[o+2]-b;
+    const on=d[o+3]>=128&&Math.sqrt(dr*dr+dg*dg+db*db)>tol;m[k]=on!==inv?1:0}
+  const st=new Int32Array(w*h);
+  if($('main1').checked){
+    const lab=new Int32Array(w*h);let best=0,bestL=0,L=0;
+    for(let k=0;k<w*h;k++){if(!m[k]||lab[k])continue;L++;let sp=0,cnt=0;st[sp++]=k;lab[k]=L;
+      while(sp){const q=st[--sp];cnt++;const x=q%w,y=(q/w)|0;
+        if(x>0&&m[q-1]&&!lab[q-1]){lab[q-1]=L;st[sp++]=q-1}
+        if(x<w-1&&m[q+1]&&!lab[q+1]){lab[q+1]=L;st[sp++]=q+1}
+        if(y>0&&m[q-w]&&!lab[q-w]){lab[q-w]=L;st[sp++]=q-w}
+        if(y<h-1&&m[q+w]&&!lab[q+w]){lab[q+w]=L;st[sp++]=q+w}}
+      if(cnt>best){best=cnt;bestL=L}}
+    for(let k=0;k<w*h;k++)m[k]=lab[k]===bestL&&bestL?1:0;
+  }
+  if($('holes').checked){
+    const out=new Uint8Array(w*h);let sp=0;
+    const push=q=>{if(!m[q]&&!out[q]){out[q]=1;st[sp++]=q}};
+    for(let i=0;i<w;i++){push(i);push((h-1)*w+i)}for(let j=0;j<h;j++){push(j*w);push(j*w+w-1)}
+    while(sp){const q=st[--sp],x=q%w,y=(q/w)|0;if(x>0)push(q-1);if(x<w-1)push(q+1);if(y>0)push(q-w);if(y<h-1)push(q+w)}
+    for(let k=0;k<w*h;k++)if(!out[k])m[k]=1;
+  }
+  let x0=w,y0=h,x1=-1,y1=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(m[y*w+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0)return null;
+  const bw=x1-x0+1,bh=y1-y0+1,cm=new Uint8Array(bw*bh);
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)cm[y*bw+x]=m[(y+y0)*w+x+x0];
+  return {w:bw,h:bh,m:cm,full:m,fw:w,fh:h};
+}
+const sampler=M=>(u,v)=>M.m[Math.min(M.h-1,Math.floor(v*M.h))*M.w+Math.min(M.w-1,Math.floor(u*M.w))];
+
+/* ---------- construction du maillage ---------- */
+function tri(P,I,a,b,c,hx,hy,hz){
+  const ax=P[a*3],ay=P[a*3+1],az=P[a*3+2];
+  const ux=P[b*3]-ax,uy=P[b*3+1]-ay,uz=P[b*3+2]-az,vx=P[c*3]-ax,vy=P[c*3+1]-ay,vz=P[c*3+2]-az;
+  const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+  if(nx*hx+ny*hy+nz*hz<0)I.push(a,c,b);else I.push(a,b,c);
+}
+function quad(P,I,a,b,c,d,hx,hy,hz){tri(P,I,a,b,c,hx,hy,hz);tri(P,I,a,c,d,hx,hy,hz)}
+
+function voxMesh(nx,ny,nz,sol,sx,sy,sz){
+  const NX=nx+1,NY=ny+1,vmap=new Int32Array(NX*NY*(nz+1)).fill(-1),P=[],I=[];
+  const V=(i,j,k)=>{const key=i+NX*(j+NY*k);let id=vmap[key];if(id<0){id=vmap[key]=P.length/3;P.push(i*sx,j*sy,k*sz)}return id};
+  const S=(i,j,k)=>i>=0&&j>=0&&k>=0&&i<nx&&j<ny&&k<nz&&sol[i+nx*(j+ny*k)]===1;
+  for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    if(!sol[i+nx*(j+ny*k)])continue;
+    if(!S(i+1,j,k))quad(P,I,V(i+1,j,k),V(i+1,j+1,k),V(i+1,j+1,k+1),V(i+1,j,k+1),1,0,0);
+    if(!S(i-1,j,k))quad(P,I,V(i,j,k),V(i,j+1,k),V(i,j+1,k+1),V(i,j,k+1),-1,0,0);
+    if(!S(i,j+1,k))quad(P,I,V(i,j+1,k),V(i+1,j+1,k),V(i+1,j+1,k+1),V(i,j+1,k+1),0,1,0);
+    if(!S(i,j-1,k))quad(P,I,V(i,j,k),V(i+1,j,k),V(i+1,j,k+1),V(i,j,k+1),0,-1,0);
+    if(!S(i,j,k+1))quad(P,I,V(i,j,k+1),V(i+1,j,k+1),V(i+1,j+1,k+1),V(i,j+1,k+1),0,0,1);
+    if(!S(i,j,k-1))quad(P,I,V(i,j,k),V(i+1,j,k),V(i+1,j+1,k),V(i,j+1,k),0,0,-1);
+  }
+  return {pos:new Float32Array(P),idx:new Uint32Array(I)};
+}
+
+function smooth(M,it){
+  if(!it)return M;
+  const P=M.pos,I=M.idx,n=P.length/3,deg=new Uint32Array(n+1);
+  for(let t=0;t<I.length;t+=3)for(let e=0;e<3;e++){deg[I[t+e]]+=2}
+  const off=new Uint32Array(n+1);for(let v=0;v<n;v++)off[v+1]=off[v]+deg[v];
+  const nb=new Uint32Array(off[n]),fill=off.slice(0,n);
+  for(let t=0;t<I.length;t+=3)for(let e=0;e<3;e++){const a=I[t+e],b=I[t+(e+1)%3];nb[fill[a]++]=b;nb[fill[b]++]=a}
+  const Q=new Float32Array(P.length);
+  for(let s=0;s<it*2;s++){const lam=s%2?-0.53:0.5;
+    for(let v=0;v<n;v++){let x=0,y=0,z=0;const o0=off[v],o1=off[v+1];
+      for(let o=o0;o<o1;o++){const u=nb[o]*3;x+=P[u];y+=P[u+1];z+=P[u+2]}
+      const c=o1-o0||1,b=v*3;
+      Q[b]=P[b]+lam*(x/c-P[b]);Q[b+1]=P[b+1]+lam*(y/c-P[b+1]);Q[b+2]=P[b+2]+lam*(z/c-P[b+2])}
+    P.set(Q)}
+  return M;
+}
+
+function buildRelief(p){
+  const nx=+$('rRes').value,ny=Math.max(2,Math.round(nx*p.c.height/p.c.width));
+  const c=document.createElement('canvas');c.width=nx;c.height=ny;
+  const cx=c.getContext('2d',{willReadFrequently:true});cx.fillStyle='#fff';cx.fillRect(0,0,nx,ny);cx.drawImage(p.c,0,0,nx,ny);
+  const d=cx.getImageData(0,0,nx,ny).data;let L=new Float32Array(nx*ny);
+  for(let k=0;k<nx*ny;k++)L[k]=(0.299*d[k*4]+0.587*d[k*4+1]+0.114*d[k*4+2])/255;
+  for(let b=+$('rBlur').value;b>0;b--){const T=new Float32Array(L.length);
+    for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){let s=0,n=0;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<nx&&yy<ny){s+=L[yy*nx+xx];n++}}
+      T[y*nx+x]=s/n}L=T}
+  const W=+$('rW').value,dx=W/(nx-1),base=+$('rBase').value,rel=+$('rH').value,inv=$('rInv').checked,bd=+$('rBorder').value/dx;
+  const P=[],I=[],N=nx*ny;
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const edge=i<bd||j<bd||i>nx-1-bd||j>ny-1-bd;const l=L[j*nx+i];
+    P.push(i*dx,(ny-1-j)*dx,edge?base+rel:base+(inv?1-l:l)*rel)}
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)P.push(i*dx,(ny-1-j)*dx,0);
+  const t=(i,j)=>j*nx+i,b=(i,j)=>N+j*nx+i;
+  for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+    tri(P,I,t(i,j),t(i,j+1),t(i+1,j),0,0,1);tri(P,I,t(i+1,j),t(i,j+1),t(i+1,j+1),0,0,1);
+    tri(P,I,b(i,j),b(i+1,j),b(i,j+1),0,0,-1);tri(P,I,b(i+1,j),b(i+1,j+1),b(i,j+1),0,0,-1)}
+  for(let i=0;i<nx-1;i++){
+    quad(P,I,t(i,0),t(i+1,0),b(i+1,0),b(i,0),0,1,0);
+    quad(P,I,t(i,ny-1),t(i+1,ny-1),b(i+1,ny-1),b(i,ny-1),0,-1,0)}
+  for(let j=0;j<ny-1;j++){
+    quad(P,I,t(0,j),t(0,j+1),b(0,j+1),b(0,j),-1,0,0);
+    quad(P,I,t(nx-1,j),t(nx-1,j+1),b(nx-1,j+1),b(nx-1,j),1,0,0)}
+  return {pos:new Float32Array(P),idx:new Uint32Array(I)};
+}
+
+function buildSilhouette(p){
+  const R=+$('sRes').value,M=getMask(p,Math.min(800,R*3));
+  if(!M)throw new Error("Aucun objet détecté : ajustez la tolérance ou cochez « Inverser ».");
+  const big=Math.max(M.w,M.h),size=+$('sW').value,v=size/R;
+  const nx=Math.max(1,Math.round(R*M.w/big)),ny=Math.max(1,Math.round(R*M.h/big));
+  const T=+$('sT').value,nz=Math.max(1,Math.round(T/v)),f=sampler(M),sol=new Uint8Array(nx*ny*nz);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)if(f((i+.5)/nx,1-(j+.5)/ny))for(let k=0;k<nz;k++)sol[i+nx*(j+ny*k)]=1;
+  return smooth(voxMesh(nx,ny,nz,sol,size*M.w/big/nx,size*M.h/big/ny,T/nz),+$('smooth').value);
+}
+
+function buildVolume(){
+  const fp=byId(roles.front),sp=byId(roles.side),tp=byId(roles.top);
+  if(!fp||!sp)throw new Error('Il faut au moins une vue de face et une vue de profil : choisissez le rôle sous chaque photo.');
+  const R=+$('vRes').value,N=Math.min(800,R*3);
+  const F=getMask(fp,N),S=getMask(sp,N),T=tp?getMask(tp,N):null;
+  if(!F||!S||(tp&&!T))throw new Error("Aucun objet détecté sur une des vues : ajustez la tolérance ou cochez « Inverser ».");
+  const H=+$('vH').value,W=H*F.w/F.h,D=H*S.w/S.h,v=Math.max(W,H,D)/R;
+  const nx=Math.max(1,Math.round(W/v)),ny=Math.max(1,Math.round(D/v)),nz=Math.max(1,Math.round(H/v));
+  const fs=sampler(F),ss=sampler(S),ts=T?sampler(T):null,mir=$('vMir').checked,sol=new Uint8Array(nx*ny*nz);
+  for(let k=0;k<nz;k++){const tv=1-(k+.5)/nz;
+    for(let j=0;j<ny;j++){const yv=(j+.5)/ny;
+      for(let i=0;i<nx;i++){const u=(i+.5)/nx;
+        if(fs(u,tv)&&ss(mir?1-yv:yv,tv)&&(!ts||ts(u,1-yv)))sol[i+nx*(j+ny*k)]=1}}}
+  return smooth(voxMesh(nx,ny,nz,sol,W/nx,D/ny,H/nz),+$('smooth').value);
+}
+
+function finish(M){
+  const P=M.pos;let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+  for(let i=0;i<P.length;i+=3)for(let a=0;a<3;a++){const v=P[i+a];if(v<mn[a])mn[a]=v;if(v>mx[a])mx[a]=v}
+  const cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2;
+  for(let i=0;i<P.length;i+=3){P[i]-=cx;P[i+1]-=cy;P[i+2]-=mn[2]}
+  let vol=0;const I=M.idx;
+  for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
+    vol+=(P[a]*(P[b+1]*P[c+2]-P[b+2]*P[c+1])-P[a+1]*(P[b]*P[c+2]-P[b+2]*P[c])+P[a+2]*(P[b]*P[c+1]-P[b+1]*P[c]))/6}
+  M.size=[mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]];M.vol=vol;return M;
+}
+
+/* ---------- export STL binaire ---------- */
+function toSTL(M){
+  const P=M.pos,I=M.idx,n=I.length/3,buf=new ArrayBuffer(84+50*n),dv=new DataView(buf);
+  const head='STL binaire - Photo vers STL';for(let i=0;i<head.length;i++)dv.setUint8(i,head.charCodeAt(i)&127);
+  dv.setUint32(80,n,true);let o=84;
+  for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
+    const ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2];
+    let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;
+    dv.setFloat32(o,nx/l,true);dv.setFloat32(o+4,ny/l,true);dv.setFloat32(o+8,nz/l,true);o+=12;
+    for(const q of[a,b,c]){dv.setFloat32(o,P[q],true);dv.setFloat32(o+4,P[q+1],true);dv.setFloat32(o+8,P[q+2],true);o+=12}
+    o+=2}
+  return buf;
+}
+let dl=null;
+try{window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{})}catch(e){}
+function note(t){$('note').textContent=t}
+$('dl').addEventListener('click',async()=>{
+  if(!mesh)return;
+  const m=mode(),src=m==='volume'?byId(roles.front):byId(sel);
+  const base=(src?src.name.replace(/\.[^.]+$/,''):'modele').replace(/[^\w\-]+/g,'_').slice(0,40)||'modele';
+  const name=`${base}-${m}.stl`,data=toSTL(mesh);
+  if(dl){
+    try{await dl.save({filename:name,data:new Blob([data])});note('Enregistré : '+name)}
+    catch(e){note(e?.code==='declined'?'Téléchargement annulé.':'Téléchargement impossible ici : '+(e?.message||e))}
+    return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'model/stl'}));a.download=name;
+  document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);note('Téléchargé : '+name);
+});
+
+/* ---------- aperçu 3D ---------- */
+const cv=$('cv');let view=null;
+if(window.THREE){
+  const r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});r.setPixelRatio(Math.min(2,devicePixelRatio));
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,0.1,10000);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x223366,0.75));
+  const sun=new THREE.DirectionalLight(0xffffff,0.85);sun.position.set(0.6,0.9,1);cam.add(sun);scene.add(cam);
+  const grp=new THREE.Group();grp.rotation.x=-Math.PI/2;scene.add(grp);
+  const mat=new THREE.MeshStandardMaterial({color:0xf4f0e6,roughness:0.6,metalness:0});
+  let obj=null,grid=null,th=-0.65,ph=1.1,dist=220;const tgt=new THREE.Vector3();
+  const draw=()=>r.render(scene,cam);
+  const place=()=>{cam.position.set(tgt.x+dist*Math.sin(ph)*Math.sin(th),tgt.y+dist*Math.cos(ph),tgt.z+dist*Math.sin(ph)*Math.cos(th));cam.lookAt(tgt);draw()};
+  const ro=new ResizeObserver(()=>{const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw()});ro.observe(cv);
+  const pts=new Map();let pinch=0;
+  cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY])});
+  const up=e=>{pts.delete(e.pointerId);pinch=0};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+  cv.addEventListener('pointermove',e=>{
+    if(!pts.has(e.pointerId))return;const [px,py]=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
+    if(pts.size===1){th-=(e.clientX-px)*0.01;ph=Math.min(Math.PI-0.05,Math.max(0.05,ph-(e.clientY-py)*0.01));place()}
+    else if(pts.size===2){const [a,b]=[...pts.values()],dd=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)dist*=pinch/dd;pinch=dd;place()}
+  });
+  cv.addEventListener('wheel',e=>{e.preventDefault();dist*=Math.exp(e.deltaY*0.0012);place()},{passive:false});
+  view={show(M,flat){
+    if(obj){grp.remove(obj);obj.geometry.dispose()}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(M.pos,3));g.setIndex(new THREE.BufferAttribute(M.idx,1));g.computeVertexNormals();
+    mat.flatShading=flat;mat.needsUpdate=true;obj=new THREE.Mesh(g,mat);grp.add(obj);
+    const [w,d,h]=M.size,span=Math.max(w,d,h),gs=Math.ceil((Math.max(w,d)*1.6+20)/10)*10;
+    if(grid){scene.remove(grid);grid.geometry.dispose()}
+    grid=new THREE.GridHelper(gs,gs/10,0xffffff,0xffffff);grid.material.transparent=true;grid.material.opacity=0.22;scene.add(grid);
+    tgt.set(0,h/2,0);const want=span*2.6+10;if(!view.fitted||Math.abs(view.span-span)/span>0.25){dist=want;view.fitted=true}view.span=span;place();
+  }};
+}else{$('status').textContent='Aperçu 3D indisponible (bibliothèque non chargée) : le STL peut quand même être généré.'}
+
+/* ---------- calcul ---------- */
+let timer=0;
+function schedule(){clearTimeout(timer);$('status').textContent='Calcul…';timer=setTimeout(run,220)}
+function run(){
+  const m=mode();
+  try{
+    let M;
+    if(m==='relief'){const p=byId(sel);if(!p)throw new Error('Ajoutez une photo.');M=buildRelief(p)}
+    else if(m==='silhouette'){const p=byId(sel);if(!p)throw new Error('Ajoutez une photo.');M=buildSilhouette(p)}
+    else M=buildVolume();
+    mesh=finish(M);
+    if(view)view.show(mesh,m!=='relief'&&+$('smooth').value===0);
+    const [w,d,h]=mesh.size;
+    $('stats').innerHTML=[[`${fmt(w)} × ${fmt(d)} × ${fmt(h)} mm`,'largeur × profondeur × hauteur'],[`${fmt(mesh.vol/1000)} cm³`,`≈ ${fmt(mesh.vol/1000*1.24,0)} g de PLA si plein`],[fmt(mesh.idx.length/3,0),'triangles']]
+      .map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+    $('dl').disabled=false;$('status').textContent=m==='volume'?'Volume : '+Object.keys(roles).filter(r=>roles[r]).map(r=>roleNames[r]).join(' + '):(byId(sel)?.name||'');
+  }catch(e){mesh=null;$('dl').disabled=true;$('stats').innerHTML='';$('status').textContent=e.message}
+}
+
+/* ---------- réglages ---------- */
+const units={tol:'',rW:' mm',rBase:' mm',rH:' mm',rRes:' pts',rBlur:'',rBorder:' mm',sW:' mm',sT:' mm',sRes:' pts',vH:' mm',vRes:' pts',smooth:''};
+const outs=()=>{for(const k in units)$(k+'-o').textContent=fmt(+$(k).value)+units[k]};
+function setMode(){const m=mode();document.body.dataset.mode=m;$('modeHint').textContent=hints[m];renderPhotos()}
+document.querySelector('aside').addEventListener('input',e=>{
+  if(e.target.id==='file')return;
+  if(e.target.name==='mode')setMode();
+  else if(['tol','inv','main1','holes'].includes(e.target.id))renderPhotos();
+  outs();schedule();
+});
+
+/* ---------- photos d'exemple ---------- */
+function canvasOf(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);return c}
+function pawn(x){
+  x.fillStyle='#ecebe6';x.fillRect(0,0,400,600);x.fillStyle='#2a2b33';
+  x.beginPath();x.arc(200,180,72,0,7);x.fill();
+  x.beginPath();x.ellipse(200,258,72,16,0,0,7);x.fill();
+  x.beginPath();x.moveTo(168,262);x.bezierCurveTo(165,360,140,440,122,505);x.lineTo(278,505);x.bezierCurveTo(260,440,235,360,232,262);x.fill();
+  x.beginPath();x.roundRect?x.roundRect(98,495,204,40,14):x.rect(98,495,204,40);x.fill();
+  x.beginPath();x.roundRect?x.roundRect(72,530,256,42,10):x.rect(72,530,256,42);x.fill();
+}
+const s1=addPhoto('exemple-face.png',canvasOf(400,600,pawn),1),s2=addPhoto('exemple-profil.png',canvasOf(400,600,pawn),1);
+const s3=addPhoto('exemple-dessus.png',canvasOf(400,400,x=>{x.fillStyle='#ecebe6';x.fillRect(0,0,400,400);x.fillStyle='#2a2b33';x.beginPath();x.arc(200,200,128,0,7);x.fill()}),1);
+addPhoto('exemple-paysage.png',canvasOf(600,400,(x,w,h)=>{
+  let g=x.createLinearGradient(0,0,0,h*.6);g.addColorStop(0,'#2b3a67');g.addColorStop(1,'#f2c49b');x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.fillStyle='#fff6d8';x.beginPath();x.arc(410,150,48,0,7);x.fill();
+  x.fillStyle='#55607a';x.beginPath();x.moveTo(0,260);x.lineTo(120,140);x.lineTo(210,230);x.lineTo(330,110);x.lineTo(470,250);x.lineTo(600,170);x.lineTo(600,300);x.lineTo(0,300);x.fill();
+  x.fillStyle='#262b38';x.beginPath();x.moveTo(0,300);x.lineTo(90,230);x.lineTo(180,290);x.lineTo(300,210);x.lineTo(420,300);x.lineTo(520,240);x.lineTo(600,290);x.lineTo(600,400);x.lineTo(0,400);x.fill();
+  g=x.createLinearGradient(0,320,0,400);g.addColorStop(0,'#9fb3c8');g.addColorStop(1,'#3d4a63');x.fillStyle=g;x.fillRect(0,330,w,70);
+}),1);
+roles.front=s1.id;roles.side=s2.id;roles.top=s3.id;sel=photos[3].id;
+outs();setMode();run();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
